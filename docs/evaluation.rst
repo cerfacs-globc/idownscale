@@ -17,6 +17,39 @@ To run evaluation for a specific experiment and model:
 
    python3 bin/evaluation/compute_test_metrics_day.py --exp exp5 --test-name unet --startdate <STARTDATE> --enddate <ENDDATE>
 
+Choosing the comparison
+-----------------------
+
+The same model answers different questions depending on what drives it and what
+it is compared with. Report which one a number comes from.
+
+* **Perfect predictor (reanalysis against observations).** The reanalysis
+  drives the model and the result is compared with observations. It tests the
+  downscaling model alone, without the errors of a climate model.
+* **Free-running climate model or RCM against observations.** The climate
+  model drives the model. Its weather is not synchronised with the
+  observations, so day-by-day scores are meaningless. Compare statistics that
+  do not depend on the date: climatological means and their spatial pattern,
+  variability, persistence, spatial structure and gradients. A bias-corrected
+  input is expected to match the mean of its reference by construction.
+* **Perfect model.** A high-resolution model is the reference and its coarse
+  version is the input, so the truth is known on the fine grid. It tests the
+  transfer of the method and of bias correction under a changed climate.
+
+Pitfalls when comparing methods:
+
+* A statistical method calibrated on the reference period (for example a
+  quantile-mapping method) matches climatological metrics of that period by
+  construction. Compare it on aspects that calibration does not control, and on
+  years that were not used for calibration.
+* Training years and validation years are not independent. Headline scores use
+  the test years only.
+* A short free-running period contains internal variability of the climate
+  model. Absolute biases over a few years include it; differences between
+  methods driven by the same model do not.
+* Land-sea masks and area weights must be the same for every method compared,
+  and fields must be matched by coordinates (see :doc:`data_conventions`).
+
 Runtime Input Resolution
 ------------------------
 

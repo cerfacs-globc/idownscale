@@ -163,6 +163,9 @@ This yields:
 * validation: ``2023-01-01`` to ``2023-12-31``
 * test: ``2024-01-01`` to ``2024-12-31``
 
+Each split ends the day before the next one starts, and the data loader and
+``compute_statistics.py`` use the same function (``iriscc/splits.py``).
+
 If the target grid is much finer than the static fields shipped with another
 dataset family, prepare a dedicated topography file on the exact target grid
 instead of reusing a coarse orography file. The helper

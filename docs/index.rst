@@ -14,6 +14,9 @@ Welcome to idownscale's documentation!
    preprocessing
    training
    evaluation
+   data_conventions
+   validation
+   troubleshooting
    release_notes
 
 Indices and tables

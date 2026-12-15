@@ -12,6 +12,7 @@ from pathlib import Path
 import glob
 import pandas as pd
 
+from iriscc.variables import get_lapse_rate, get_unit, is_precipitation, is_temperature
 from iriscc.settings import (TARGET_SAFRAN_FILE,
                              GCM_OROG_FILE,
                              COUNTRIES_MASK,
@@ -25,14 +26,58 @@ from iriscc.settings import (TARGET_SAFRAN_FILE,
                              SOURCE_CATALOG)
 
 
+def _axis_order(values: np.ndarray, axis: int) -> str:
+   """Return 'a' if the coordinate increases along ``axis``, 'd' if it decreases."""
+   values = np.asarray(values)
+   if values.ndim == 1:
+      first, last = values[0], values[-1]
+   elif axis == 0:
+      first, last = values[0, 0], values[-1, 0]
+   else:
+      first, last = values[0, 0], values[0, -1]
+   return "a" if first <= last else "d"
+
+
 def _grid_signature(ds: xr.Dataset) -> str:
+   # The orientation (ascending/descending) is part of the signature: regridding weights are
+   # index-based, so reusing a weights file built for a north-up grid on a south-up grid
+   # (same size and same min/max) silently returns an upside-down field.
    lon = np.asarray(ds.lon.values)
    lat = np.asarray(ds.lat.values)
    return (
       f"{lon.shape[0]}x{lat.shape[0]}_"
       f"{float(np.nanmin(lon)):.6f}_{float(np.nanmax(lon)):.6f}_"
-      f"{float(np.nanmin(lat)):.6f}_{float(np.nanmax(lat)):.6f}"
+      f"{float(np.nanmin(lat)):.6f}_{float(np.nanmax(lat)):.6f}_"
+      f"lat{_axis_order(lat, 0)}_lon{_axis_order(lon, 1)}"
    )
+
+
+
+def align_elevation_to_grid(elevation: xr.DataArray, ds_grid: xr.Dataset | xr.DataArray, tol: float = 1e-3) -> np.ndarray:
+   """Return ``elevation`` values on the exact latitude/longitude order of ``ds_grid``.
+
+   Both are matched by coordinates, never by array position: an elevation file may store latitude
+   descending while the grid it is stacked with is ascending. Raises ``ValueError`` when the two
+   grids do not cover the same coordinates (a position-based stack would then be silently wrong).
+   """
+   if not isinstance(elevation, xr.DataArray):
+      msg = (
+         "align_elevation_to_grid needs an xarray DataArray carrying its latitude/longitude coordinates: "
+         "a bare array would be matched by position, which is what this function exists to avoid"
+      )
+      raise TypeError(msg)
+   lat_name = "lat" if "lat" in elevation.coords else "latitude"
+   lon_name = "lon" if "lon" in elevation.coords else "longitude"
+   target_lat = np.asarray(ds_grid["lat"].values)
+   target_lon = np.asarray(ds_grid["lon"].values)
+   if target_lat.ndim != 1 or target_lon.ndim != 1:
+      msg = "align_elevation_to_grid needs 1-D latitude and longitude on the target grid"
+      raise ValueError(msg)
+   aligned = elevation.sel({lat_name: target_lat, lon_name: target_lon}, method="nearest", tolerance=tol)
+   if aligned[lat_name].size != target_lat.size or aligned[lon_name].size != target_lon.size:
+      msg = "elevation and target grid sizes differ"
+      raise ValueError(msg)
+   return aligned.transpose(lat_name, lon_name).values
 
 
 def _require_unique_path(candidates: list[str], description: str) -> str:
@@ -368,6 +413,24 @@ def interpolation_target_grid(ds:xr.Dataset,
    return ds_out
 
 
+def mask_reference_variable(ds_target: xr.Dataset, mask_var: str | None = None) -> str:
+    """Name of the variable whose NaN footprint defines the target mask.
+
+    ``mask_var`` wins when given. Otherwise the target must carry exactly one gridded data
+    variable; with several, the caller has to say which one (no variable name is assumed).
+    """
+    if mask_var is not None:
+        if mask_var not in ds_target.data_vars:
+            msg = f"mask_var {mask_var!r} is not in the target (variables: {list(ds_target.data_vars)})"
+            raise ValueError(msg)
+        return mask_var
+    candidates = [name for name, da in ds_target.data_vars.items() if name != "mask" and da.ndim >= 2]
+    if len(candidates) != 1:
+        msg = f"cannot infer the mask variable from {candidates}; pass mask_var"
+        raise ValueError(msg)
+    return candidates[0]
+
+
 def reformat_as_target(ds:xr.Dataset,
                        target_file,
                        method:str,
@@ -377,7 +440,8 @@ def reformat_as_target(ds:xr.Dataset,
                        crop_target:bool=False,
                        input_projection=None,
                        target_projection=None,
-                       reuse_weights:bool=False) -> xr.Dataset:
+                       reuse_weights:bool=False,
+                       mask_var: str | None = None) -> xr.Dataset:
     if isinstance(target_file, (str, Path)):
        ds_target = xr.open_dataset(str(target_file), engine="netcdf4")
     else:
@@ -405,7 +469,7 @@ def reformat_as_target(ds:xr.Dataset,
 
     if mask :
        if "mask" not in list(ds_target.keys()):
-          ds_target["mask"] = xr.where(~np.isnan(ds_target["tas"]), 1, 0)
+          ds_target["mask"] = xr.where(~np.isnan(ds_target[mask_reference_variable(ds_target, mask_var)]), 1, 0)
 
     ds = interpolation_target_grid(ds,
                                    ds_target,
@@ -456,7 +520,7 @@ def remove_countries(array:np.ndarray) -> np.ndarray:
    ds["mask"] = xr.where(~np.isnan(ds["index"]), 1, 0)
    ds_saf = xr.open_dataset(TARGET_SAFRAN_FILE, engine="netcdf4").isel(time=0)
    ds_saf = ARCHIVAL_standardize_dims_and_coords(ds_saf)
-   ds_saf["mask"] = xr.where(~np.isnan(ds_saf["tas"]), 1, 0)
+   ds_saf["mask"] = xr.where(~np.isnan(ds_saf[mask_reference_variable(ds_saf)]), 1, 0)
    ds = interpolation_target_grid(ds, ds_saf, method="conservative_normed", target_projection=SAFRAN_PROJ_PYPROJ)
    index = ds["index"].values
    index = xr.where(~np.isnan(index), 1, 0)
@@ -466,10 +530,12 @@ def remove_countries(array:np.ndarray) -> np.ndarray:
 
 def _standardize_geometry_by_name(ds: xr.Dataset, geometry: str) -> xr.Dataset:
    if geometry == "era5":
+      # standardize_era5_geometry already returns ascending latitude (South-at-Top).
+      # A second reversal here (left over from before standardize_latlon_geometry
+      # reordered latitude) would hand a descending ERA5 to regridding weights built
+      # for an ascending source and silently flip the predictor.
       ds = standardize_era5_geometry(ds)
       ds = standardize_longitudes(ds)
-      if "lat" in ds.coords:
-         ds = ds.reindex(lat=ds.lat[::-1])
       return ds
    if geometry == "gcm":
       ds = standardize_gcm_geometry(ds)
@@ -544,8 +610,9 @@ def apply_landseamask(ds:xr.Dataset, mask_type:str, variables, domain=None, sour
 
 
 class Data:
-   def __init__(self, domain=None):
+   def __init__(self, domain=None, gcm_source: str | None = None):
       self.domain = domain
+      self.gcm_source = gcm_source
 
    def get_source_spec(self, source_name: str) -> dict:
       if source_name not in SOURCE_CATALOG:
@@ -633,11 +700,11 @@ class Data:
       return ds
 
    def clean_data(self, data, var, data_type=None):
-      if var == "pr":
+      if is_precipitation(var):
          data[data < 0] = 0.
          if data_type == "gcm" or data_type =="rcm":
             data = data * 3600 * 24
-      if var == "tas":
+      if is_temperature(var):
          if np.nanmean(data) < 100:
             data = data + 273.15
       return data
@@ -665,7 +732,7 @@ class Data:
       spec = self.get_source_spec(source_name)
       ds = self._open_source_dataset(source_name, var, date=date)
 
-      if lapse_rate_correction and var == "tas" and orog_target_file:
+      if lapse_rate_correction and get_lapse_rate(var) is not None and orog_target_file:
           # Native-First Induction: Regrid Raw Orog to Target before Standardizing
           source_orog_file = spec.get("orography_file", ERA5_OROG_FILE)
           ds_z = xr.open_dataset(source_orog_file, engine="netcdf4").isel(time=0)
@@ -694,7 +761,7 @@ class Data:
           ds = standardize_eobs_geometry(ds)
           delta_h = standardize_eobs_geometry(delta_h)
 
-          ds[var].values = ds[var].values + (delta_h.values * (-0.0065))
+          ds[var].values = ds[var].values + (delta_h.values * (-get_lapse_rate(var)))
 
       # v48 Reference: Crop AFTER correction
       ds = self.crop_time_dim(ds, date)
@@ -702,9 +769,14 @@ class Data:
       ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "era5"))
       return ds
 
-   def get_gcm_dataset(self, var:str, date, ssp:str=None, lapse_rate_correction:bool=False, orog_target_file:str=None, reuse_weights:bool=False):
+   def get_gcm_dataset(self, var:str, date, ssp:str=None, lapse_rate_correction:bool=False, orog_target_file:str=None,
+                       reuse_weights:bool=False, source_name: str | None = None):
+      source_name = source_name or self.gcm_source
+      if not source_name:
+         msg = "no GCM source: pass source_name or build Data(gcm_source=...) from the experiment's gcm_source setting"
+         raise ValueError(msg)
       return self.get_model_dataset(
-         "gcm_cnrm_cm6_1",
+         source_name,
          var,
          date,
          ssp=ssp,
@@ -736,7 +808,7 @@ class Data:
          )
       ds = self._open_source_dataset(source_name, var, date=date, ssp=ssp)
 
-      if lapse_rate_correction and var == "tas" and orog_target_file:
+      if lapse_rate_correction and get_lapse_rate(var) is not None and orog_target_file:
           source_orog_file = spec.get("orography_file", GCM_OROG_FILE)
           ds_z = xr.open_dataset(source_orog_file, engine="netcdf4")
           if "time" in ds_z.dims: ds_z = ds_z.isel(time=0)
@@ -766,7 +838,7 @@ class Data:
           ds = standardize_eobs_geometry(ds)
           delta_h = standardize_eobs_geometry(delta_h)
 
-          ds[var].values = ds[var].values + (delta_h.values * (-0.0065))
+          ds[var].values = ds[var].values + (delta_h.values * (-get_lapse_rate(var)))
 
       # v48 Reference: Crop AFTER correction
       ds = self.crop_time_dim(ds, date)
@@ -938,9 +1010,4 @@ class Data:
       return ds
 
 def return_unit(var:str):
-   match var:
-      case "tas": return "K"
-      case "pr": return "mm/day"
-      case "sfcWind": return "m/s"
-      case "psl": return "Pa"
-      case _: raise ValueError(f"Unknown variable: {var}")
+   return get_unit(var)

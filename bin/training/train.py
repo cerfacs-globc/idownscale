@@ -62,6 +62,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sample-dir", default=None, help="Optional override for the training sample directory.")
     parser.add_argument("--seed", type=int, default=None, help="Optional reproducibility seed for training.")
     parser.add_argument("--n-steps", type=int, default=200, help="CDDPM diffusion steps.")
+    parser.add_argument("--init-features", type=int, default=32, help="Width (first-layer features) of unet and miniunet.")
+    parser.add_argument("--ckpt-path", default=None, help="Resume the fit from this Lightning checkpoint (recorded in the provenance).")
     return parser.parse_args()
 
 
@@ -69,6 +71,10 @@ def main() -> int:
     start_time = utc_now_iso()
     args = parse_args()
     torch.set_float32_matmul_precision('high')
+    if args.ckpt_path is not None and not Path(args.ckpt_path).is_file():
+        raise FileNotFoundError(f"--ckpt-path does not exist: {args.ckpt_path}")
+    if args.seed is None:
+        print("[warning] no --seed given: this run is not reproducible (seed is recorded as null).", flush=True)
     if args.seed is not None:
         pl.seed_everything(args.seed, workers=True)
     if args.model == "cddpm" and not args.output_norm:
@@ -86,6 +92,7 @@ def main() -> int:
         output_norm=args.output_norm,
         sample_dir=args.sample_dir,
         seed=args.seed,
+        init_features=args.init_features,
         n_steps=args.n_steps,
         output_range="minus_one_one" if args.model == "cddpm" else "zero_one",
     )
@@ -123,6 +130,8 @@ def main() -> int:
         "loss": args.loss,
         "dropout": args.dropout,
         "seed": args.seed,
+        "init_features": args.init_features,
+        "ckpt_path": args.ckpt_path,
         "diffusion_steps": args.n_steps if args.model == "cddpm" else None,
     }
     path_inventory = inventory_paths(
@@ -199,7 +208,7 @@ def main() -> int:
         callbacks=checkpoint_callback,
     )
 
-    trainer.fit(model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader)
+    trainer.fit(model, train_dataloaders=train_dataloader, val_dataloaders=val_dataloader, ckpt_path=args.ckpt_path)
     if not skip_test:
         trainer.test(model, dataloaders=test_dataloader, ckpt_path='best')
     prov_path = write_provjson(

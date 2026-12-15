@@ -7,6 +7,7 @@ date : 16/07/2025
 author : Zoé GARCIA
 """
 
+import logging
 import sys
 
 sys.path.append(".")
@@ -65,6 +66,8 @@ class IRISCC(Dataset):
         x, y = data["x"], data["y"]
         if self.transform:
             x, y = self.transform((x, y))
+        if self.data_type == "val" and torch.all(y == 0):
+            logging.getLogger(__name__).warning("all-zero validation target: sample %s (idx %s)", self.samples[idx], idx)
         return x.float(), y.float()
 
 

@@ -131,8 +131,8 @@ def parse_args() -> argparse.Namespace:
         default="skip",
         help="Whether to skip complete outputs or delete and rebuild them.",
     )
-    parser.add_argument("--phase1-start-date", default=None, help="Optional YYYYMMDD start date for phase1 dataset generation.")
-    parser.add_argument("--phase1-end-date", default=None, help="Optional YYYYMMDD end date for phase1 dataset generation.")
+    parser.add_argument("--phase1-start-date", "--phase1_start_date", default=None, help="Optional YYYYMMDD start date for phase1 dataset generation.")
+    parser.add_argument("--phase1-end-date", "--phase1_end_date", default=None, help="Optional YYYYMMDD end date for phase1 dataset generation.")
     parser.add_argument(
         "--settings-module",
         default=None,

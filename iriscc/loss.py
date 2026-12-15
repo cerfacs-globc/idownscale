@@ -5,6 +5,7 @@ date : 16/07/2025
 author : Zoé GARCIA
 """
 
+import logging
 import sys
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from torch import nn
 from torch.distributions import Gamma
 
 sys.path.append(".")
+
+logger = logging.getLogger(__name__)
 
 
 class MaskedMSELoss(nn.Module):
@@ -47,6 +50,11 @@ class MaskedMSELoss(nn.Module):
             torch.Tensor: The computed loss as a scalar tensor.
         """
         mask = (y != self.ignore_value).float()
+        if mask.sum() == 0:
+            # No valid pixel in the batch (for example a day whose target is all NaN): a zero loss that
+            # still belongs to the graph, so that backward() does not fail and the batch contributes nothing.
+            logger.warning("MaskedMSELoss: batch without valid target pixel, loss set to 0")
+            return (y_hat * 0).sum()
         squared_error = (y_hat - y) ** 2
         masked_error = squared_error * mask
         loss = masked_error.sum() / (mask.sum())  # Mean over non-masked values

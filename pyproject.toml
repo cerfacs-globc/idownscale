@@ -17,6 +17,7 @@ dependencies = [
     "datetime",
     "einops",
     "h5netcdf",
+    "h5py",
     "ibicus",
     "matplotlib",
     "monai",

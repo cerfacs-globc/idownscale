@@ -20,7 +20,7 @@ import xarray as xr
 from ibicus.evaluate import marginal, metrics, trend
 
 from bin.preprocessing.build_dataset_pp import build_perfect_model_target
-from iriscc.datautils import Data, reformat_as_target, return_unit
+from iriscc.datautils import Data, align_elevation_to_grid, reformat_as_target, return_unit
 from iriscc.settings import (
     CONFIG,
     GRAPHS_DIR,
@@ -171,7 +171,7 @@ def materialize_corrected_samples(
     corrected_ds: xr.Dataset,
     dates,
     dataset_bc_dir,
-    orog: np.ndarray,
+    orog: xr.DataArray,
     target_file,
     domain,
     get_data: Data,
@@ -192,7 +192,7 @@ def materialize_corrected_samples(
             reuse_weights=True,
         )
         try:
-            x = np.stack([orog, ds_day_target[var].values], axis=0).astype(np.float32)
+            x = np.stack([align_elevation_to_grid(orog, ds_day_target), ds_day_target[var].values], axis=0).astype(np.float32)
         finally:
             ds_day_target.close()
 
@@ -491,7 +491,7 @@ if __name__ == "__main__":
     ds_test_hist_bc.to_netcdf(get_bias_corrected_netcdf_path(exp, simu, var, "test_hist", ssp=ssp, bc_tag=bc_tag))
     ds_test_future_bc.to_netcdf(get_bias_corrected_netcdf_path(exp, simu, var, "test_future", ssp=ssp, bc_tag=bc_tag))
     with xr.open_dataset(orog_file) as ds_orog:
-        orog = ds_orog["elevation"].values.astype(np.float32)
+        orog = ds_orog["elevation"].astype(np.float32).load()
 
     materialize_corrected_samples(
         corrected_ds=ds_train_hist_bc,
