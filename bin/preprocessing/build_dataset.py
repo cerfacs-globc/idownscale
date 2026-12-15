@@ -11,6 +11,7 @@ from iriscc.settings import (CONFIG,
                              get_phase1_dates)
 from iriscc.datautils import (Data,
                               interpolation_target_grid,
+                              mask_to_target_footprint,
                               reformat_as_target,
                               standardize_longitudes)
 
@@ -96,7 +97,10 @@ class DatasetBuilder(Data):
 
                 data = ds_elev["elevation"].values if "elevation" in ds_elev else ds_elev["z"].values
                 # MANDATORY: Mask Alignment Protocol
-                data = np.where(np.isnan(y[0]), np.nan, data)
+                data = mask_to_target_footprint(
+                    data, y[0], "elevation", source=str(CONFIG[self.exp]["orog_file"]),
+                    target_label=f"target ('{CONFIG[self.exp].get('target_source')}' observations)",
+                )
                 x.append(data)
             else:
                 # --- ARCHIVAL RECONSTRUCTION: THE GCM BRIDGE ---
@@ -131,7 +135,10 @@ class DatasetBuilder(Data):
                 data = ds[var_name].values
 
                 # Align predictor NaNs to the certified target footprint.
-                data = np.where(np.isnan(y[0]), np.nan, data)
+                data = mask_to_target_footprint(
+                    data, y[0], var, source=str(self.target_file),
+                    target_label=f"target ('{CONFIG[self.exp].get('target_source')}' observations)",
+                )
                 x.append(data)
 
         x = np.stack(x, axis=0)

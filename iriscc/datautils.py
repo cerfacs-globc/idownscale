@@ -45,6 +45,25 @@ def _require_unique_path(candidates: list[str], description: str) -> str:
       raise FileExistsError(message)
    return candidates[0]
 
+def mask_to_target_footprint(data, target_2d, name: str, source: str | None = None, target_label: str = "target"):
+   """Set ``data`` to NaN where ``target_2d`` is NaN, after checking that both are on the same grid.
+
+   A shape mismatch used to surface as a bare numpy broadcast error. It almost always means that two
+   input files describe different grids (for example a target file and a topography file), so the
+   message names both shapes and where ``data`` came from.
+   """
+   data = np.asarray(data)
+   target_2d = np.asarray(target_2d)
+   if data.shape != target_2d.shape:
+      origin = f" (read from {source})" if source else ""
+      message = (
+         f"Grid mismatch while aligning {name} to the target footprint: {name} has shape {data.shape}{origin}, "
+         f"{target_label} has shape {target_2d.shape}. Check that the observation files and the "
+         f"topography/orography file describe the same grid and domain."
+      )
+      raise ValueError(message)
+   return np.where(np.isnan(target_2d), np.nan, data)
+
 def standardize_latlon_geometry(ds, add_xy_aliases: bool = False):
     # Generic regular lat/lon normalization for observation target grids.
     rename_dict = {}
