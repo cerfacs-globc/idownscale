@@ -40,7 +40,8 @@ class IRISCC(Dataset):
 
         files = split_sample_files(self.sample_dir, split_dates)
         if self.data_type not in files:
-            raise ValueError(f"data_type must be one of {sorted(files)}, got {self.data_type!r}")
+            msg = f"data_type must be one of {sorted(files)}, got {self.data_type!r}"
+            raise ValueError(msg)
         self.samples = np.array([str(path) for path in files[self.data_type]])
 
     def __len__(self) -> int:

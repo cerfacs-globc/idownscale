@@ -21,23 +21,23 @@ def resolve_split_index(dataset, dataset_dir, date_token: str, split_name: str) 
         return names.index(expected)
 
     if not names:
-        raise ValueError(f"Dataset directory '{dataset_dir}' contains no sample_*.npz files.")
+        msg = f"Dataset directory '{dataset_dir}' contains no sample_*.npz files."
+        raise ValueError(msg)
 
     first = Path(names[0]).stem.removeprefix("sample_")
     last = Path(names[-1]).stem.removeprefix("sample_")
-    raise ValueError(
-        f"Could not resolve {split_name} split '{date_token}' in '{dataset_dir}'. "
-        f"Available sample range is {first}..{last}."
-    )
+    msg = f"Could not resolve {split_name} split '{date_token}' in '{dataset_dir}'. Available sample range is {first}..{last}."
+    raise ValueError(msg)
 
 
 def validate_split_order(train_start: int, val_start: int, test_start: int) -> None:
     if not (train_start < val_start < test_start):
-        raise ValueError(
+        msg = (
             "Invalid split ordering for statistics computation: "
             f"train_start={train_start}, val_start={val_start}, test_start={test_start}. "
             "Expected train < val < test."
         )
+        raise ValueError(msg)
 
 
 def split_boundaries(dataset, dataset_dir, split_dates) -> tuple[int, int, int]:

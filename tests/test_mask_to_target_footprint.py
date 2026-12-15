@@ -17,14 +17,15 @@ def test_same_shape_matches_the_former_expression(dtype):
 
     assert result.dtype == expected.dtype
     np.testing.assert_array_equal(result, expected)
-    assert np.isnan(result[1, 2]) and np.isnan(result[4, 6])
+    assert np.isnan(result[1, 2])
+    assert np.isnan(result[4, 6])
 
 
 def test_mismatch_names_both_shapes_and_the_source():
     data = np.zeros((1226, 1228))
     target = np.zeros((1228, 1228))
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="elevation") as error:
         mask_to_target_footprint(data, target, "elevation", source="/some/elevation.nc", target_label="target (custom_obs)")
 
     message = str(error.value)
@@ -36,5 +37,5 @@ def test_mismatch_names_both_shapes_and_the_source():
 
 
 def test_mismatch_in_one_dimension_only_is_still_refused():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Grid mismatch"):
         mask_to_target_footprint(np.zeros((4, 5)), np.zeros((4, 6)), "tas_min")
