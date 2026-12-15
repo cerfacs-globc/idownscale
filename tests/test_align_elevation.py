@@ -50,12 +50,6 @@ def test_non_1d_grid_raises():
 
 
 def test_bare_array_is_refused_with_a_clear_message():
-    import numpy as np
-    import pytest
-    import xarray as xr
-
-    from iriscc.datautils import align_elevation_to_grid
-
     grid = xr.Dataset(coords={"lat": [45.0, 46.0], "lon": [3.0, 4.0]})
     with pytest.raises(TypeError, match="DataArray"):
         align_elevation_to_grid(np.zeros((2, 2)), grid)

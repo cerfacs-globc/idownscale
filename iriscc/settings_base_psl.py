@@ -5,6 +5,7 @@ date : 16/07/2025
 author : Zoé GARCIA
 """
 
+import contextlib
 import os
 from pathlib import Path
 
@@ -78,12 +79,10 @@ def default_output_dir() -> Path:
 
 
 def safe_mkdir(directory: Path) -> None:
-    try:
+    # CI and other restricted environments may not be allowed to materialize
+    # research/HPC default paths at import time.
+    with contextlib.suppress(OSError):
         directory.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        # CI and other restricted environments may not be allowed to materialize
-        # research/HPC default paths at import time.
-        pass
 
 
 def env_str(name: str, default: str) -> str:
@@ -241,10 +240,10 @@ SOURCE_CATALOG = {
         "geometry": "gcm",
         "data_type": "gcm",
         "output_label": "MPI-ESM1-2-HR",
-        "member_id": "r1i1p1f1",   
+        "member_id": "r1i1p1f1",
         "grid_label": "gn",
         "historical_pattern": "{var}*historical*r1i1p1f1*",
-        "scenario_pattern": "{var}*{ssp}*",        
+        "scenario_pattern": "{var}*{ssp}*",
         "orography_file": GCM_OROG_FILE,
         "bias_corrected_root": GCM_BC_DIR,
     },
@@ -306,7 +305,8 @@ SOURCE_CATALOG = {
 
 def get_source_spec(source_name: str) -> dict:
     if source_name not in SOURCE_CATALOG:
-        raise KeyError(f"Unknown source '{source_name}'. Add it to SOURCE_CATALOG in iriscc/settings.py.")
+        msg = f"Unknown source '{source_name}'. Add it to SOURCE_CATALOG in iriscc/settings.py."
+        raise KeyError(msg)
     return SOURCE_CATALOG[source_name]
 
 
@@ -354,8 +354,9 @@ def get_frequency_pandas_rule(frequency: str | None) -> str:
         "12h": "12h",
     }
     if normalized not in rules:
+        msg = f"Unsupported frequency '{frequency}'. Add a pandas rule mapping in iriscc/settings.py."
         raise ValueError(
-            f"Unsupported frequency '{frequency}'. Add a pandas rule mapping in iriscc/settings.py."
+            msg
         )
     return rules[normalized]
 
@@ -374,8 +375,9 @@ def get_frequency_filename_token(frequency: str | None) -> str:
         "12h": "12h",
     }
     if normalized not in tokens:
+        msg = f"Unsupported frequency '{frequency}'. Add an output token mapping in iriscc/settings.py."
         raise ValueError(
-            f"Unsupported frequency '{frequency}'. Add an output token mapping in iriscc/settings.py."
+            msg
         )
     return tokens[normalized]
 
@@ -387,7 +389,8 @@ def format_sample_time_token(timestamp, frequency: str | None) -> str:
         return ts.strftime("%Y%m%d")
     if normalized in {"hourly", "3h", "6h", "12h"}:
         return ts.strftime("%Y%m%d%H")
-    raise ValueError(f"Unsupported sample-token frequency '{frequency}'.")
+    msg = f"Unsupported sample-token frequency '{frequency}'."
+    raise ValueError(msg)
 
 
 def build_time_range(start, end, frequency: str | None) -> pd.DatetimeIndex:
@@ -462,14 +465,20 @@ def get_simu_source(exp: str, simu: str) -> str:
     if simu in SOURCE_CATALOG:
         spec = get_source_spec(simu)
         if spec.get("kind") != "model":
-            raise ValueError(
+            msg = (
                 f"Simulation source '{simu}' is not a model source. "
                 "Use a model key from SOURCE_CATALOG or the 'gcm'/'rcm' aliases."
             )
+            raise ValueError(
+                msg
+            )
         return simu
-    raise ValueError(
+    msg = (
         f"Unsupported simulation source '{simu}'. "
         "Use a model key from SOURCE_CATALOG or the 'gcm'/'rcm' aliases."
+    )
+    raise ValueError(
+        msg
     )
 
 
@@ -480,7 +489,8 @@ def get_simu_family(exp: str, simu: str) -> str:
         return "gcm"
     if geometry == "rcm":
         return "rcm"
-    raise ValueError(f"Model source '{resolved}' does not advertise a supported simulation geometry.")
+    msg = f"Model source '{resolved}' does not advertise a supported simulation geometry."
+    raise ValueError(msg)
 
 
 def get_variant_source(exp: str, simu_variant: str) -> str:
@@ -493,7 +503,8 @@ def get_variant_source(exp: str, simu_variant: str) -> str:
 def get_bias_corrected_root(exp: str, simu: str) -> Path:
     root = get_source_spec(get_simu_source(exp, simu)).get("bias_corrected_root")
     if root is None:
-        raise ValueError(f"No bias-corrected output directory configured for simulation family '{simu}'.")
+        msg = f"No bias-corrected output directory configured for simulation family '{simu}'."
+        raise ValueError(msg)
     return Path(root)
 
 
@@ -521,14 +532,15 @@ def get_bc_bundle_path(
 ) -> Path:
     valid_periods = {"train_hist", "test_hist", "test_future"}
     if period not in valid_periods:
-        raise ValueError(f"Unsupported BC bundle period '{period}'. Expected one of {sorted(valid_periods)}.")
+        msg = f"Unsupported BC bundle period '{period}'. Expected one of {sorted(valid_periods)}."
+        raise ValueError(msg)
     variable_suffix = normalize_variable_group_tag(variables)
     if variable_suffix:
         return DATASET_BC_DIR / f"bc_{period}_{exp}_{simu}_{variable_suffix}.npz"
     return DATASET_BC_DIR / f"bc_{period}_{exp}_{simu}.npz"
 
 
-def get_bias_corrected_netcdf_path(
+def get_bias_corrected_netcdf_path(  # noqa: PLR0917
     exp: str,
     simu: str,
     var: str,
@@ -550,7 +562,8 @@ def get_bias_corrected_netcdf_path(
         dates = get_bc_test_future_dates(exp)
         date_range = f"{dates[0].strftime('%Y%m%d')}-{dates[-1].strftime('%Y%m%d')}"
     else:
-        raise ValueError(f"Unsupported BC period '{period}'.")
+        msg = f"Unsupported BC period '{period}'."
+        raise ValueError(msg)
     tag_suffix = f"_{normalize_bc_tag(bc_tag)}" if normalize_bc_tag(bc_tag) else ""
     return get_bias_corrected_root(exp, simu) / (
         f"{var}_{frequency_token}_{get_source_output_label(source_name)}_{scenario}_"
@@ -563,7 +576,7 @@ def get_bias_corrected_sample_dir(exp: str, simu: str, bc_tag: str | None = None
     return DATASET_BC_DIR / f"dataset_{exp}_test_{simu}_bc{tag_suffix}"
 
 
-def get_prediction_output_path(
+def get_prediction_output_path(  # noqa: PLR0917
     exp: str,
     simu_variant: str,
     var: str,
@@ -600,7 +613,7 @@ def get_dataset_variant_dir(exp: str, variant: str) -> Path:
     return DATASET_BC_DIR / f"dataset_{exp}_test_{variant}"
 
 
-def get_evaluation_sample_dir(exp: str, test_name: str, simu_test: str | None = None) -> Path | None:
+def get_evaluation_sample_dir(exp: str, test_name: str, simu_test: str | None = None) -> Path | None:  # noqa: PLR0911
     if CONFIG.get(exp, {}).get("target") == "perfect_model":
         configured_eval = CONFIG.get(exp, {}).get("evaluation_dataset")
         if configured_eval is not None:
@@ -940,7 +953,7 @@ CONFIG = {
             "bc_test_hist_end_date": "2024-12-31",
             "bc_test_future_start_date": "2025-01-01",
             "bc_test_future_end_date": "2100-12-31",
-            }, 
+            },
     "exp6":
         {"target":"eobs",
             "domain": [-6., 10., 38, 54],
@@ -1081,7 +1094,8 @@ def get_phase1_chunk_days(exp: str) -> int | None:
         return None
     chunk_days = int(value)
     if chunk_days <= 0:
-        raise ValueError(f"Experiment '{exp}' configured invalid phase1_chunk_days={chunk_days}. Expected a positive integer.")
+        msg = f"Experiment '{exp}' configured invalid phase1_chunk_days={chunk_days}. Expected a positive integer."
+        raise ValueError(msg)
     return chunk_days
 
 
@@ -1092,9 +1106,12 @@ def get_sbck_mbcn_max_fit_samples(exp: str) -> int | None:
         return None
     max_fit_samples = int(value)
     if max_fit_samples <= 0:
-        raise ValueError(
+        msg = (
             f"Experiment '{exp}' configured invalid sbck_mbcn_max_fit_samples={max_fit_samples}. "
             "Expected a positive integer."
+        )
+        raise ValueError(
+            msg
         )
     return max_fit_samples
 

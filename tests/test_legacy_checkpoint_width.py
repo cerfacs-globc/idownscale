@@ -11,7 +11,7 @@ from iriscc.lightning_module import IRISCCLightningModule
 def _hparams(**extra):
     base = {
         "model": "unet", "fill_value": 0.0, "in_channels": 2, "img_size": [64, 64], "dropout": 0.0,
-        "sample_dir": "/tmp", "learning_rate": 1e-3,
+        "sample_dir": "/tmp",  # noqa: S108 (a config value, nothing is created there) "learning_rate": 1e-3,
     }
     base.update(extra)
     return base

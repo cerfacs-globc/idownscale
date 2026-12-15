@@ -16,7 +16,10 @@ from iriscc import settings_base as b
 out = {
     "active": s.ACTIVE_SETTINGS_MODULE,
     "has_demo1": "exp_demo1_france" in s.CONFIG,
-    "cfg": {k: s.CONFIG["exp_demo1_france"].get(k) for k in ("target_vars", "shape", "train_split_dates", "gcm_source", "bc_train_hist_end_date", "ssp")} if "exp_demo1_france" in s.CONFIG else None,
+    "cfg": {
+        k: s.CONFIG["exp_demo1_france"].get(k)
+        for k in ("target_vars", "shape", "train_split_dates", "gcm_source", "bc_train_hist_end_date", "ssp")
+    } if "exp_demo1_france" in s.CONFIG else None,
     "target_file": str(s.CONFIG["exp_demo1_france"]["target_file"]) if "exp_demo1_france" in s.CONFIG else None,
     "orog_file": str(s.CONFIG["exp_demo1_france"]["orog_file"]) if "exp_demo1_france" in s.CONFIG else None,
     "mpi_member": s.get_source_spec("gcm_mpi-esm1-2-hr")["member_id"] if "gcm_mpi-esm1-2-hr" in s.SOURCE_CATALOG else None,
@@ -36,7 +39,9 @@ def _run(extra_env=None, module=MODULE):
     if module:
         env["IDOWNSCALE_SETTINGS_MODULE"] = module
     env.update(extra_env or {})
-    result = subprocess.run([sys.executable, "-c", SNIPPET], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
+    result = subprocess.run(  # noqa: S603  (fixed snippet, no external input)
+        [sys.executable, "-c", SNIPPET], cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+    )
     return json.loads(result.stdout.split("JSON", 1)[1])
 
 

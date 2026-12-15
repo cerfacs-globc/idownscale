@@ -6,5 +6,7 @@ per-file-ignores =
     iriscc/datautils.py:F401,E701,E228,E114,E117
     iriscc/settings.py:E124
     iriscc/settings_base.py:E124
+    iriscc/settings_base_psl.py:E124
+    iriscc/settings_demo1_france.py:F401
     iriscc/transforms.py:F811
 max-line-length = 165

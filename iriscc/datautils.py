@@ -441,7 +441,7 @@ def reformat_as_target(ds:xr.Dataset,
                        input_projection=None,
                        target_projection=None,
                        reuse_weights:bool=False,
-                       mask_var:str|None=None) -> xr.Dataset:
+                       mask_var: str | None = None) -> xr.Dataset:
     if isinstance(target_file, (str, Path)):
        ds_target = xr.open_dataset(str(target_file), engine="netcdf4")
     else:
@@ -769,7 +769,8 @@ class Data:
       ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "era5"))
       return ds
 
-   def get_gcm_dataset(self, var:str, date, ssp:str=None, lapse_rate_correction:bool=False, orog_target_file:str=None, reuse_weights:bool=False, source_name:str|None=None):
+   def get_gcm_dataset(self, var:str, date, ssp:str=None, lapse_rate_correction:bool=False, orog_target_file:str=None,
+                       reuse_weights:bool=False, source_name: str | None = None):
       source_name = source_name or self.gcm_source
       if not source_name:
          msg = "no GCM source: pass source_name or build Data(gcm_source=...) from the experiment's gcm_source setting"
