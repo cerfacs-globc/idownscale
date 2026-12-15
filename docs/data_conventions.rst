@@ -77,6 +77,14 @@ Regridding weights
   the axis direction** of each. Its name must encode that identity.
 * Reuse a weights file only when the name matches both grids. A global default
   of reuse is unsafe unless the name includes the axis direction.
+* The name ends with a content digest of the masks, the cell bounds and the
+  coordinates of both grids, so two grids that look alike but differ in mask or
+  coordinates never share a file. Files written by earlier versions, whose names
+  carry no digest, are not read any more and can be deleted.
+* A file is written under a temporary name in the same folder and moved into
+  place in one step. Jobs running in parallel therefore never read a
+  half-written file, and two jobs that need the same weights at the same time
+  each end up with a complete file.
 
 Experiment configuration
 ------------------------

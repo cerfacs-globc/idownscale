@@ -71,6 +71,37 @@ Resumability & Synthesis
 
 The cleaned workflow runner supports resumability through ``--if-exists skip`` and explicit rebuilds through ``--if-exists overwrite``.
 
+Regridding Weights And Parallel Jobs
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Regridding weights are stored in ``IDOWNSCALE_REGRID_WEIGHTS_DIR`` (default
+``<output>/regrid_weights``). Their names carry the grid signatures and a
+content digest, and they are written atomically, so several phase-1 jobs can
+run at the same time on the same weights folder (see :doc:`data_conventions`).
+
+* ``phase1_reuse_weights`` in the experiment configuration (default ``true``)
+  controls whether phase 1 reuses a stored weights file. Set it to ``false``
+  to rebuild the weights.
+* The per-day callers of the dataset builders (``build_dataset.py``, the SBCK
+  and ibicus bias-correction scripts and the ALADIN target reformatting) reuse
+  the stored weights instead of rebuilding them for every day.
+* Building a regridder from a stored weights file is itself costly, so each
+  process keeps the last regridders in memory. ``IDOWNSCALE_REGRIDDER_CACHE_SIZE``
+  sets how many (default 2; 0 turns the cache off).
+* A line ``[weights] built <file> pid=... host=... start=... end=...`` is
+  printed each time a weights file is built, and only then. In a job log, these
+  lines give the number of builds and how long they took.
+
+Target Footprint Check
+^^^^^^^^^^^^^^^^^^^^^^
+
+Predictors and the elevation field are masked with the footprint of the
+target. If one of them is not on the same grid as the target, for example
+because ``IDOWNSCALE_CUSTOM_OBS_DIR`` points at a folder whose files cover
+another domain, ``build_dataset.py`` stops with ``Grid mismatch while aligning
+<field> to the target footprint``. The message gives both shapes and the file,
+and no sample is written.
+
 Statistics & Normalization
 --------------------------
 
@@ -78,6 +109,13 @@ Two scripts are used to compute normalization parameters:
 
 1. ``compute_statistics.py``: Calculates global min, max, mean, and standard deviation across the training set (saved in ``statistics.json``).
 2. ``compute_statistics_gamma.py``: Performs pixel-wise Gamma distribution fitting for precipitation variables (saved in ``gamma_params.npz``).
+
+Train, validation and test samples are selected by one function,
+``iriscc/splits.py``, used by both the data loader and ``compute_statistics.py``.
+Samples are ordered by file name, and each split runs from its start date to the
+day before the next split starts: train ``[train, val)``, validation
+``[val, test)``, test from ``test`` to the last sample. No sample is left out
+between two splits.
 
 The statistics file is now treated as a required dataset artifact rather than a
 silent shared fallback. Model evaluation and denormalization must resolve a

@@ -72,6 +72,8 @@ combines:
 * workflow dates and scenario: historical windows, future start, ``ssp``
 * cadence: optional ``training_frequency`` and ``prediction_frequency``
 * chunking: optional ``phase1_chunk_days`` for sequential temporal phase-1 runs
+* regridding weights: optional ``phase1_reuse_weights`` (default ``true``) to
+  reuse stored weights during phase 1
 * MBCn controls: optional ``sbck_mbcn_max_fit_samples`` when memory pressure
   requires capping the number of finite training samples used per grid cell
 * phase-specific behavior: BC method, target preparation, sample packaging

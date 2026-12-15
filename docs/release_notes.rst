@@ -1,6 +1,42 @@
 Release Notes
 =============
 
+Unreleased
+----------
+
+Regridding And Parallel Jobs
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+* **Weights files are safe for parallel jobs**: names carry a content digest of
+  the masks, bounds and coordinates, and files are written atomically, so
+  several phase-1 jobs no longer collide on one weights file.
+* **Weights reuse in per-day callers**: ``build_dataset.py``, the SBCK and
+  ibicus bias-correction scripts and the ALADIN target reformatting reuse the
+  stored weights, and a per-process regridder cache
+  (``IDOWNSCALE_REGRIDDER_CACHE_SIZE``) avoids rebuilding the regridder.
+* **New option**: ``phase1_reuse_weights`` (default ``true``) in the experiment
+  configuration. The final phase-1 ``reformat_as_target`` call now reuses the
+  stored weights by default.
+* **Weights log line**: ``[weights] built ...`` is printed when a file is built.
+
+Splits, Guards And Readers
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+* **One split function** for the data loader and ``compute_statistics.py``
+  (``iriscc/splits.py``). The ``-1`` offset is dropped: each split ends the day
+  before the next one starts. Train and validation therefore each gain one day,
+  and results from before this change are not strictly comparable.
+* **Grid guard**: ``build_dataset.py`` stops with a clear message when a
+  predictor or the elevation field is not on the target grid, and writes no
+  sample.
+* **ALADIN dates before 2015** can be read when the source has many span files;
+  x and y come from a file that has coordinate values.
+
+Validation, Metrics And Demo 1 Settings
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+* **Validation tools and value metrics** with their documentation
+  (:doc:`validation`, :doc:`data_conventions`, :doc:`troubleshooting`).
+* **Demo 1 settings** (``settings_demo1_france``, ``settings_base_psl``) and
+  the related fixes.
+
 v1.5.0 - Workflow Generalization, Bias-Correction Extensions, And FAIR Provenance
 ----------------------------------------------------------------------------------
 

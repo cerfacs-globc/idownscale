@@ -38,6 +38,25 @@ detects it (see :doc:`validation`).
      - A stored weights file was reused for a grid with the opposite axis
        direction
      - ``check_weights_orientation.py`` (check 5); rebuild the weights without reuse
+   * - ``Grid mismatch while aligning elevation (or another field) to the target footprint``
+     - The observation folder (``IDOWNSCALE_CUSTOM_OBS_DIR``) matches a file of
+       another domain, for example a Europe-wide file in the parent folder, so
+       the target and the static fields differ in size
+     - The message gives both shapes and the file. Point
+       ``IDOWNSCALE_CUSTOM_OBS_DIR`` at the folder of the target domain and
+       narrow ``IDOWNSCALE_CUSTOM_OBS_GLOB_PATTERN`` if needed
+   * - ``file not found`` on a regridding weights file when several phase-1 jobs
+       run at the same time
+     - Code from before the weights were written atomically: the jobs shared one
+       file name and rewrote it in place
+     - Update to a version whose weights names carry a content digest. The
+       ``[weights] built`` lines of the job logs show when each file was built
+   * - ``Expected exactly one RCM source file ... found 32`` for an ALADIN date
+       before 2015
+     - Code from before the ALADIN reader fix: it needed a single matching file
+       to read the x and y coordinates
+     - Update. x and y are now taken from a file that has coordinate values, and
+       a latitude or longitude mismatch between files raises an error
    * - ``size mismatch for model.encoder1...`` when loading an older checkpoint
      - The checkpoint was trained before the network width became the option
        ``--init-features`` and does not record it
