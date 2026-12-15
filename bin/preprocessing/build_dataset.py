@@ -41,6 +41,7 @@ class DatasetBuilder(Data):
         self.phase1_bridge_method = CONFIG[exp].get("phase1_bridge_method", "conservative_normed")
         self.phase1_target_method = CONFIG[exp].get("phase1_target_method", "conservative_normed")
         self.phase1_crop_target = bool(CONFIG[exp].get("phase1_crop_target", True))
+        self.phase1_reuse_weights = bool(CONFIG[exp].get("phase1_reuse_weights", True))
 
         # v86.74 Archival Sync: Load and stabilize Target Orography once
         self.ds_target = xr.open_dataset(str(self.target_file), engine="netcdf4")
@@ -122,7 +123,8 @@ class DatasetBuilder(Data):
                                         method=self.phase1_target_method,
                                         domain=self.domain,
                                         crop_target=self.phase1_crop_target,
-                                        mask=True) # Archival mask=True enabled
+                                        mask=True, # Archival mask=True enabled
+                                        reuse_weights=self.phase1_reuse_weights)
 
                 # Extract DataArray
                 var_name = var if var in ds.data_vars else list(ds.data_vars)[0]

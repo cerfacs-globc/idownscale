@@ -221,6 +221,101 @@ def attach_native_cf_bounds(ds: xr.Dataset) -> xr.Dataset:
    return ds
 
 
+def _content_digest(*datasets) -> str:
+   """Short hash of what the regridding weights depend on beyond the grid signature.
+
+   Covers the mask, the full lon/lat (and bounds) arrays and every other coordinate without a
+   time dimension, so a weights file is never reused for a different mask, bounds or coordinates.
+   """
+   import hashlib
+   explicit = {"mask", "lon_b", "lat_b", "lon_bounds", "lat_bounds"}
+   h = hashlib.sha1()
+   for ds in datasets:
+      if isinstance(ds, xr.DataArray):
+         ds = ds.to_dataset(name=str(ds.name) if ds.name is not None else "data")
+      names = sorted(
+         n for n in ds.variables
+         if "time" not in ds[n].dims and (n in explicit or n in ds.coords)
+      )
+      for name in names:
+         arr = np.ascontiguousarray(np.asarray(ds[name].values))
+         h.update(f"{name}|{arr.shape}|{arr.dtype}|".encode())
+         h.update(repr(arr.tolist()).encode() if arr.dtype.kind == "O" else arr.tobytes())
+   return h.hexdigest()[:16]
+
+
+import threading
+from collections import OrderedDict
+_REGRIDDER_CACHE = OrderedDict()
+_REGRIDDER_CACHE_LOCK = threading.Lock()
+_REGRIDDER_CACHE_STATS = {"hit": 0, "miss": 0}
+
+
+def _regridder_cache_size() -> int:
+   """Max regridders kept in memory per process (IDOWNSCALE_REGRIDDER_CACHE_SIZE, default 2, 0 disables)."""
+   return int(os.environ.get("IDOWNSCALE_REGRIDDER_CACHE_SIZE", "2"))
+
+
+def _build_regridder(xe, ds_in, ds_out, method, w_file, reuse, **kwargs):
+   """Process-local cache around _build_regridder_uncached.
+
+   Keyed by the weights file name (grid signatures plus content digest incl. the mask), the method and
+   the extra arguments. Only consulted when ``reuse`` is true, i.e. the weights file exists, so an
+   explicit rebuild always rebuilds. Building a regridder from a weights file is expensive (xesmf adds
+   NaNs to the weights of masked target grids on every construction), but the object is reusable.
+   """
+   size = _regridder_cache_size()
+   key = (str(w_file), method, tuple(sorted((k, repr(v)) for k, v in kwargs.items())))
+   if reuse and size > 0:
+      with _REGRIDDER_CACHE_LOCK:
+         cached = _REGRIDDER_CACHE.get(key)
+         if cached is not None:
+            _REGRIDDER_CACHE.move_to_end(key)
+            _REGRIDDER_CACHE_STATS["hit"] += 1
+            return cached
+   _REGRIDDER_CACHE_STATS["miss"] += 1
+   regridder = _build_regridder_uncached(xe, ds_in, ds_out, method, w_file, reuse, **kwargs)
+   if size > 0:
+      with _REGRIDDER_CACHE_LOCK:
+         _REGRIDDER_CACHE[key] = regridder
+         _REGRIDDER_CACHE.move_to_end(key)
+         while len(_REGRIDDER_CACHE) > size:
+            _REGRIDDER_CACHE.popitem(last=False)
+   return regridder
+
+
+def _build_regridder_uncached(xe, ds_in, ds_out, method, w_file, reuse, **kwargs):
+   """Read the weights file when ``reuse``; otherwise build the weights and write the file atomically.
+
+   The weights go to a temporary file in the same folder, then ``os.replace`` moves it into place, so
+   a parallel job never reads (or overwrites) a half-written weights file.
+   """
+   from pathlib import Path
+   w_file = Path(w_file)
+   if reuse:
+      return xe.Regridder(ds_in, ds_out, method, reuse_weights=True, filename=str(w_file), **kwargs)
+   import socket
+   import time
+   t_start = time.time()
+   tmp_file = w_file.with_name(f"{w_file.stem}.{os.getpid()}.tmp.nc")
+   try:
+      regridder = xe.Regridder(ds_in, ds_out, method, reuse_weights=False, filename=str(tmp_file), **kwargs)
+      os.replace(tmp_file, w_file)
+   finally:
+      if tmp_file.exists():
+         tmp_file.unlink()
+   print(f"[weights] built {w_file.name} pid={os.getpid()} host={socket.gethostname()} start={t_start:.3f} end={time.time():.3f}", flush=True)
+   regridder.filename = str(w_file)
+   return regridder
+
+
+def _weights_path(prefix, ds_in, ds_out):
+   """Weights file inside REGRID_WEIGHTS_DIR, keyed by the grids and by the content digest."""
+   return REGRID_WEIGHTS_DIR / (
+      f"{prefix}_{_grid_signature(ds_in)}_to_{_grid_signature(ds_out)}_{_content_digest(ds_in, ds_out)}.nc"
+   )
+
+
 def interpolation_target_grid(ds:xr.Dataset,
                               ds_target:xr.Dataset,
                               method:str,
@@ -234,13 +329,7 @@ def interpolation_target_grid(ds:xr.Dataset,
          if data.ndim == 2 or data.ndim == 3:
             ds[var].values = np.asfortranarray(data)
             ds[var].values = np.ascontiguousarray(data)
-   w_file = REGRID_WEIGHTS_DIR / (
-      f"weights_{method}_{_grid_signature(ds)}_to_{_grid_signature(ds_target)}.nc"
-   )
-   reuse = reuse_weights and os.path.exists(w_file)
-   if method == "bilinear":
-      regridder = xe.Regridder(ds, ds_target, method, extrap_method="nearest_s2d", reuse_weights=reuse, filename=str(w_file))
-   else:
+   if method != "bilinear":
       ds = attach_native_cf_bounds(ds)
       ds_target = attach_native_cf_bounds(ds_target)
       # v49 Cornerstone Resolution: Force regeneration of bounds to ensure ESMF alignment.
@@ -248,8 +337,14 @@ def interpolation_target_grid(ds:xr.Dataset,
          ds = add_lon_lat_bounds(ds, input_projection, bounds_method)
       if "lon" in ds_target.coords and "lon_b" not in ds_target and "lon_bounds" not in ds_target.variables:
          ds_target = add_lon_lat_bounds(ds_target, target_projection, bounds_method)
-
-      regridder = xe.Regridder(ds, ds_target, method, reuse_weights=reuse, filename=str(w_file))
+   w_file = REGRID_WEIGHTS_DIR / (
+      f"weights_{method}_{_grid_signature(ds)}_to_{_grid_signature(ds_target)}_{_content_digest(ds, ds_target)}.nc"
+   )
+   reuse = reuse_weights and os.path.exists(w_file)
+   if method == "bilinear":
+      regridder = _build_regridder(xe, ds, ds_target, method, w_file, reuse, extrap_method="nearest_s2d")
+   else:
+      regridder = _build_regridder(xe, ds, ds_target, method, w_file, reuse)
    ds_out = regridder(ds)
    return ds_out
 
@@ -564,13 +659,13 @@ class Data:
           h_target = (ds_target_orog["elevation"] if "elevation" in ds_target_orog else ds_target_orog["z"]).fillna(0)
           if "z" in ds_target_orog: h_target = h_target / 9.80665
 
-          w_file_to_era5 = REGRID_WEIGHTS_DIR / f"weights_target_to_era5_{self.domain[0]}.nc"
+          w_file_to_era5 = _weights_path(f"weights_target_to_era5_{self.domain[0]}", h_target, ds)
           reuse_to_era5 = reuse_weights and os.path.exists(w_file_to_era5)
-          regridder_to_era5 = xe.Regridder(h_target, ds, "bilinear", reuse_weights=reuse_to_era5, filename=str(w_file_to_era5))
+          regridder_to_era5 = _build_regridder(xe, h_target, ds, "bilinear", w_file_to_era5, reuse_to_era5)
           h_target_coarse = regridder_to_era5(h_target)
-          w_file_z_to_era5 = REGRID_WEIGHTS_DIR / f"weights_source_z_to_era5_{self.domain[0]}.nc"
+          w_file_z_to_era5 = _weights_path(f"weights_source_z_to_era5_{self.domain[0]}", h_source, ds)
           reuse_z_to_era5 = reuse_weights and os.path.exists(w_file_z_to_era5)
-          regridder_z_to_era5 = xe.Regridder(h_source, ds, "bilinear", reuse_weights=reuse_z_to_era5, filename=str(w_file_z_to_era5))
+          regridder_z_to_era5 = _build_regridder(xe, h_source, ds, "bilinear", w_file_z_to_era5, reuse_z_to_era5)
           h_source_coarse = regridder_z_to_era5(h_source)
 
           # RAW Inductive Subtraction (No alias noise)
@@ -636,13 +731,13 @@ class Data:
           h_target = (ds_target_orog["elevation"] if "elevation" in ds_target_orog else ds_target_orog["z"]).fillna(0)
           if "z" in ds_target_orog: h_target = h_target / 9.80665
 
-          w_file_to_gcm = f"weights_target_to_gcm_{self.domain[0]}.nc"
+          w_file_to_gcm = _weights_path(f"weights_target_to_gcm_{self.domain[0]}", h_target, ds)
           reuse_to_gcm = reuse_weights and os.path.exists(w_file_to_gcm)
-          regridder_to_gcm = xe.Regridder(h_target, ds, "bilinear", reuse_weights=reuse_to_gcm, filename=w_file_to_gcm)
+          regridder_to_gcm = _build_regridder(xe, h_target, ds, "bilinear", w_file_to_gcm, reuse_to_gcm)
           h_target_coarse = regridder_to_gcm(h_target)
-          w_file_z_to_gcm = f"weights_source_z_to_gcm_{self.domain[0]}.nc"
+          w_file_z_to_gcm = _weights_path(f"weights_source_z_to_gcm_{self.domain[0]}", h_source, ds)
           reuse_z_to_gcm = reuse_weights and os.path.exists(w_file_z_to_gcm)
-          regridder_z_to_gcm = xe.Regridder(h_source, ds, "bilinear", reuse_weights=reuse_z_to_gcm, filename=w_file_z_to_gcm)
+          regridder_z_to_gcm = _build_regridder(xe, h_source, ds, "bilinear", w_file_z_to_gcm, reuse_z_to_gcm)
           h_source_coarse = regridder_z_to_gcm(h_source)
 
           # RAW Inductive Subtraction (No alias noise)
