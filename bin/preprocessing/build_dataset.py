@@ -39,10 +39,14 @@ class DatasetBuilder(Data):
         self.target_file = CONFIG[exp]["target_file"]
         self.orog_file = CONFIG[exp]["orog_file"]
         self.ssp = CONFIG[exp]["ssp"]
+        self.target_var = CONFIG[exp]["target_vars"][0]
+        # Variable read from the GCM only to obtain its grid for the ERA5 bridge.
+        self.phase1_bridge_grid_var = CONFIG[exp].get("phase1_bridge_grid_var", self.target_var)
+        self.phase1_reuse_weights = bool(CONFIG[exp].get("phase1_reuse_weights", True))
+        self.gcm_source = CONFIG[exp]["gcm_source"]
         self.phase1_bridge_method = CONFIG[exp].get("phase1_bridge_method", "conservative_normed")
         self.phase1_target_method = CONFIG[exp].get("phase1_target_method", "conservative_normed")
         self.phase1_crop_target = bool(CONFIG[exp].get("phase1_crop_target", True))
-        self.phase1_reuse_weights = bool(CONFIG[exp].get("phase1_reuse_weights", True))
 
         # v86.74 Archival Sync: Load and stabilize Target Orography once
         self.ds_target = xr.open_dataset(str(self.target_file), engine="netcdf4")
@@ -59,7 +63,7 @@ class DatasetBuilder(Data):
         if self.output_dir:
             self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        super().__init__(domain=self.domain)
+        super().__init__(domain=self.domain, gcm_source=self.gcm_source)
 
     def process_date(self, date, plot=False, baseline=False):
         """
@@ -71,7 +75,7 @@ class DatasetBuilder(Data):
         # Raw EOBS is South-at-Top. e7-Anchor baseline uses Unflipped orientation.
         ds_target = self.get_target_dataset(
             self.target,
-            "tas",
+            self.target_var,
             date,
             source_name=CONFIG[self.exp].get("target_source"),
             skip_domain_crop=bool(CONFIG[self.exp].get("target_source_pregridded", False)),
@@ -80,7 +84,7 @@ class DatasetBuilder(Data):
         if ds_target.lat.ndim == 1 and ds_target.lat[0] > ds_target.lat[-1]:
             ds_target = ds_target.reindex(lat=ds_target.lat[::-1])
 
-        y = ds_target["tas"].values
+        y = ds_target[self.target_var].values
         if y.ndim == 2: y = np.expand_dims(y, axis=0)
 
         # --- 2. PREDICTOR ACQUISITION (a7fe74c Anchor Path) ---
@@ -115,11 +119,11 @@ class DatasetBuilder(Data):
 
                 # Step 2: Intermediate Smoothing (Regrid to GCM Reference)
                 # This replicates the archival low-pass filtering.
-                ds_gcm_ref = self.get_gcm_dataset("tas", date, self.ssp)
+                ds_gcm_ref = self.get_gcm_dataset(self.phase1_bridge_grid_var, date, self.ssp)
                 ds_era5_to_gcm = interpolation_target_grid(ds_era5,
                                                            ds_target=ds_gcm_ref,
                                                            method=self.phase1_bridge_method,
-                                                           reuse_weights=True)
+                                                           reuse_weights=self.phase1_reuse_weights)
 
                 # Step 3: Final Downscaling to EOBS Target
                 ds = reformat_as_target(ds_era5_to_gcm,
@@ -128,6 +132,7 @@ class DatasetBuilder(Data):
                                         domain=self.domain,
                                         crop_target=self.phase1_crop_target,
                                         mask=True, # Archival mask=True enabled
+                                        mask_var=self.target_var,
                                         reuse_weights=self.phase1_reuse_weights)
 
                 # Extract DataArray

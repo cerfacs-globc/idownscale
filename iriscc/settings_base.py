@@ -957,9 +957,19 @@ DATES_BC_TEST_HIST = pd.date_range(start="2000-01-01", end="2014-12-31", freq="D
 DATES_BC_TEST_FUTURE = pd.date_range(start="2015-01-01", end="2100-12-31", freq="D")
 
 
-def get_phase1_dates(exp: str) -> pd.DatetimeIndex:
+def get_phase1_dates(exp: str, start=None, end=None) -> pd.DatetimeIndex:
+    """Daily dates of the phase-1 window of ``exp``, optionally restricted to ``[start, end]``.
+
+    ``start`` and ``end`` allow building a chunk of the window (parallel jobs) without editing the
+    experiment: a date outside the configured window is not added, the window is only narrowed.
+    """
     cfg = CONFIG[exp]
-    return pd.date_range(start=cfg["phase1_start_date"], end=cfg["phase1_end_date"], freq="D")
+    dates = pd.date_range(start=cfg["phase1_start_date"], end=cfg["phase1_end_date"], freq="D")
+    if start is not None:
+        dates = dates[dates >= pd.Timestamp(start)]
+    if end is not None:
+        dates = dates[dates <= pd.Timestamp(end)]
+    return dates
 
 
 def get_train_split_dates(exp: str) -> list[str]:

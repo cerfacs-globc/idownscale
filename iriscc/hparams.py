@@ -34,6 +34,7 @@ class IRISCCHyperParameters:
         seed: int | None = None,
         n_steps: int = 200,
         output_range: str = "zero_one",
+        init_features: int = 32,
     ):
         cfg = CONFIG[exp]
         self.img_size = cfg["shape"]
@@ -59,6 +60,7 @@ class IRISCCHyperParameters:
         else:
             self.loss = loss
         self.dropout = dropout
+        self.init_features = init_features
 
         # Diffusion hparams
         self.n_steps = n_steps

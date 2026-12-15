@@ -41,11 +41,12 @@ def get_model(model:str,
               in_channels:int, 
               out_channels:int, 
               img_size:tuple,
-              dropout:float=0):
+              dropout:float=0,
+              init_features:int=32):
     
     match model:
         case 'unet':
-            return UNet(in_channels=in_channels, out_channels=out_channels, init_features=32).float()
+            return UNet(in_channels=in_channels, out_channels=out_channels, init_features=init_features).float()
         case 'monai_unet':
             return MonaiUNet(
                 spatial_dims=2,
@@ -56,7 +57,7 @@ def get_model(model:str,
                 strides=(2, 2, 2),
             ).float()
         case 'miniunet':
-            return MiniUNet(in_channels=in_channels, out_channels=out_channels, init_features=32).float()
+            return MiniUNet(in_channels=in_channels, out_channels=out_channels, init_features=init_features).float()
         case 'swinunetr':
             return SwinUNETR(**swinunetr_size_kwargs(img_size), in_channels=in_channels, out_channels=out_channels, spatial_dims=2, drop_rate=dropout).float()
         case 'miniswinunetr':
@@ -101,7 +102,8 @@ class IRISCCLightningModule(pl.LightningModule):
                                in_channels=self.in_channels, 
                                out_channels=1, 
                                img_size=self.img_size,
-                               dropout=self.dropout)
+                               dropout=self.dropout,
+                               init_features=hparams.get('init_features', 32))
 
         self.test_metrics = {}
         self.train_step_outputs = []
