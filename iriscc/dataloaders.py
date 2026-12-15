@@ -18,6 +18,7 @@ import torch
 from torch import Tensor
 
 from iriscc.settings import get_train_split_dates
+from iriscc.splits import split_sample_files
 from iriscc.hparams import IRISCCHyperParameters
 from iriscc.transforms import MinMaxNormalisation, LandSeaMask, Pad, FillMissingValue, Log10Transform
 
@@ -37,17 +38,10 @@ class IRISCC(Dataset):
         self.data_type = data_type
         split_dates = get_train_split_dates(hparams.exp_name)
 
-        list_data = np.sort([str(path) for path in self.sample_dir.glob("sample*")])
-        train_start = np.where(list_data == str(self.sample_dir / f"sample_{split_dates[0]}.npz"))[0][0]
-        val_start = np.where(list_data == str(self.sample_dir / f"sample_{split_dates[1]}.npz"))[0][0]
-        test_start = np.where(list_data == str(self.sample_dir / f"sample_{split_dates[2]}.npz"))[0][0]
-
-        if self.data_type == "train":
-            self.samples = list_data[train_start : val_start - 1]
-        elif self.data_type == "val":
-            self.samples = list_data[val_start : test_start - 1]
-        elif self.data_type == "test":
-            self.samples = list_data[test_start:]
+        files = split_sample_files(self.sample_dir, split_dates)
+        if self.data_type not in files:
+            raise ValueError(f"data_type must be one of {sorted(files)}, got {self.data_type!r}")
+        self.samples = np.array([str(path) for path in files[self.data_type]])
 
     def __len__(self) -> int:
         """

@@ -19,6 +19,7 @@ import numpy as np
 
 from iriscc.provenance import build_prov_bundle, inventory_paths, print_resolved_context, utc_now_iso, write_provjson
 from iriscc.settings import CONFIG, get_train_split_dates
+from iriscc.splits import resolve_split_index, sorted_sample_files, split_boundaries, validate_split_order  # noqa: F401
 
 def update_statistics(current_sum: float,
                       square_sum: float,
@@ -37,32 +38,6 @@ def update_statistics(current_sum: float,
     min_val = min(min_val, float(np.min(valid)))
     max_val = max(max_val, float(np.max(valid)))
     return current_sum, square_sum, n_total, min_val, max_val
-
-
-def resolve_split_index(dataset: np.ndarray, dataset_dir: Path, date_token: str, split_name: str) -> int:
-    expected = str((dataset_dir / f"sample_{date_token}.npz").resolve())
-    matches = np.where(dataset == expected)[0]
-    if matches.size:
-        return int(matches[0])
-
-    if dataset.size == 0:
-        raise ValueError(f"Dataset directory '{dataset_dir}' contains no sample_*.npz files.")
-
-    first = Path(dataset[0]).stem.removeprefix("sample_")
-    last = Path(dataset[-1]).stem.removeprefix("sample_")
-    raise ValueError(
-        f"Could not resolve {split_name} split '{date_token}' in '{dataset_dir}'. "
-        f"Available sample range is {first}..{last}."
-    )
-
-
-def validate_split_order(train_start: int, val_start: int, test_start: int) -> None:
-    if not (train_start < val_start < test_start):
-        raise ValueError(
-            "Invalid split ordering for statistics computation: "
-            f"train_start={train_start}, val_start={val_start}, test_start={test_start}. "
-            "Expected train < val < test."
-        )
 
 
 def plot_histogram(data,
@@ -139,7 +114,7 @@ if __name__=="__main__":
         print(f"Skipping statistics computation: {stats_file} already exists.", flush=True)
         sys.exit(0)
 
-    dataset = np.sort([str(p.resolve()) for p in dataset_dir.glob("sample*")])
+    dataset = np.array([str(p) for p in sorted_sample_files(dataset_dir)])
     channels = CONFIG[args.exp]["channels"]
     ch = len(channels)
     total_sum = np.zeros(ch)
@@ -151,10 +126,9 @@ if __name__=="__main__":
     #train_end = int(0.6 * nb)
     #val_end = train_end + int(0.2 * nb)
 
-    train_start = resolve_split_index(dataset, dataset_dir, args.train_start_date, "train")
-    val_start = resolve_split_index(dataset, dataset_dir, args.val_start_date, "validation")
-    test_start = resolve_split_index(dataset, dataset_dir, args.test_start_date, "test")
-    validate_split_order(train_start, val_start, test_start)
+    train_start, val_start, test_start = split_boundaries(
+        dataset, dataset_dir, [args.train_start_date, args.val_start_date, args.test_start_date]
+    )
 
     y_data = {"train" : [],
                  "val" : [],
