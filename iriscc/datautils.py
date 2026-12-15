@@ -820,13 +820,6 @@ class Data:
          ds = xr.open_dataset(file).isel(time=0)
       else :
          if date < pd.Timestamp("2015-01-01"):
-            # Some RCM layouts do not ship scenario files next to historical ones,
-            # so bootstrap coordinates from whichever native file exists first.
-            file_for_xy = require_single_match("coordinate bootstrap", "scenario_pattern", "historical_pattern")
-            ds_for_xy = xr.open_dataset(file_for_xy).isel(time=0)
-            xref = ds_for_xy["x"].values if "x" in ds_for_xy.coords else ds_for_xy["x"].values
-            yref = ds_for_xy["y"].values if "y" in ds_for_xy.coords else ds_for_xy["y"].values
-            ds_for_xy.close()
             files = require_matches("historical lookup", "historical_pattern")
          else :
             files = require_matches("scenario lookup", "scenario_pattern")
@@ -841,9 +834,42 @@ class Data:
                f"No RCM file span matched source='{source_name}', var='{var}', date='{date}', "
                f"ssp='{ssp}' under root='{root}'."
             )
-      if "x" not in ds.dims:
-         ds = ds.assign_coords(x = (["x"], xref))
-         ds = ds.assign_coords(y = (["y"], yref))
+      if "x" not in ds.coords or "y" not in ds.coords:
+         # The opened file has no x/y coordinate values (the ALADIN historical files only have x and y as
+         # bare dimensions, which xarray labels 0, 1, 2...). Take them from a native file that carries them,
+         # scenario files first, and refuse a file whose 2D lat/lon differ, so that a different layout
+         # fails loudly instead of silently carrying a wrongly scaled grid. A source ships many span
+         # files, so the reference is not required to be unique. Cached per instance.
+         reference = self.__dict__.setdefault("_rcm_xy_reference", {})
+         if source_name not in reference:
+            candidates = resolve_matches("scenario_pattern") + resolve_matches("historical_pattern")
+            found = None
+            for file_for_xy in candidates:
+               with xr.open_dataset(file_for_xy) as ds_for_xy:
+                  if "x" in ds_for_xy.coords and "y" in ds_for_xy.coords:
+                     found = {
+                        "file": file_for_xy,
+                        "x": ds_for_xy["x"].values,
+                        "y": ds_for_xy["y"].values,
+                        "lat": ds_for_xy["lat"].values if "lat" in ds_for_xy else None,
+                        "lon": ds_for_xy["lon"].values if "lon" in ds_for_xy else None,
+                     }
+                     break
+            if found is None:
+               raise FileNotFoundError(
+                  f"No native file with x/y coordinate values found for source='{source_name}', var='{var}' "
+                  f"under root='{root}'; the file opened for date='{date}' has none."
+               )
+            reference[source_name] = found
+         found = reference[source_name]
+         for key in ("lat", "lon"):
+            if found[key] is not None and key in ds and not np.array_equal(ds[key].values, found[key]):
+               raise ValueError(
+                  f"Cannot take x/y from '{Path(found['file']).name}': its 2D {key} differs from the file opened "
+                  f"for date='{date}'. The two files are not on the same grid."
+               )
+         ds = ds.assign_coords(x = (["x"], found["x"]))
+         ds = ds.assign_coords(y = (["y"], found["y"]))
       ds["x"] = ds["x"].values * 1000
       ds["y"] = ds["y"].values * 1000
       ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "rcm"))
