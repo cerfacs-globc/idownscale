@@ -47,7 +47,8 @@ if __name__ == '__main__':
                         crop_input=False,
                         crop_target=False, 
                         input_projection=None,
-                        target_projection= CONFIG[exp]['pyproj_projection'])
+                        target_projection= CONFIG[exp]['pyproj_projection'],
+                        reuse_weights=True)
         
         ds_test_future[var][i] = ds[var].values
     ds_test_future.to_netcdf(RCM_RAW_DIR/f'ALADIN_reformat/tas_EUR-12_CNRM-ESM2-1_{period}_r1i1p1f2_CNRM-MF_CNRM-ALADIN64E1_v1-r1_day_{startdate}-{enddate}_reformat_{target}.nc')

@@ -189,6 +189,7 @@ def materialize_corrected_samples(
             domain=domain,
             method=CONFIG[exp].get("perfect_model_target_method", "conservative_normed"),
             mask=True,
+            reuse_weights=True,
         )
         try:
             x = np.stack([orog, ds_day_target[var].values], axis=0).astype(np.float32)

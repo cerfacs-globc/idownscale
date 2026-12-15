@@ -11,6 +11,7 @@ from iriscc.settings import (CONFIG,
                              get_phase1_dates)
 from iriscc.datautils import (Data,
                               interpolation_target_grid,
+                              mask_to_target_footprint,
                               reformat_as_target,
                               standardize_longitudes)
 
@@ -41,6 +42,7 @@ class DatasetBuilder(Data):
         self.phase1_bridge_method = CONFIG[exp].get("phase1_bridge_method", "conservative_normed")
         self.phase1_target_method = CONFIG[exp].get("phase1_target_method", "conservative_normed")
         self.phase1_crop_target = bool(CONFIG[exp].get("phase1_crop_target", True))
+        self.phase1_reuse_weights = bool(CONFIG[exp].get("phase1_reuse_weights", True))
 
         # v86.74 Archival Sync: Load and stabilize Target Orography once
         self.ds_target = xr.open_dataset(str(self.target_file), engine="netcdf4")
@@ -95,7 +97,10 @@ class DatasetBuilder(Data):
 
                 data = ds_elev["elevation"].values if "elevation" in ds_elev else ds_elev["z"].values
                 # MANDATORY: Mask Alignment Protocol
-                data = np.where(np.isnan(y[0]), np.nan, data)
+                data = mask_to_target_footprint(
+                    data, y[0], "elevation", source=str(CONFIG[self.exp]["orog_file"]),
+                    target_label=f"target ('{CONFIG[self.exp].get('target_source')}' observations)",
+                )
                 x.append(data)
             else:
                 # --- ARCHIVAL RECONSTRUCTION: THE GCM BRIDGE ---
@@ -122,14 +127,18 @@ class DatasetBuilder(Data):
                                         method=self.phase1_target_method,
                                         domain=self.domain,
                                         crop_target=self.phase1_crop_target,
-                                        mask=True) # Archival mask=True enabled
+                                        mask=True, # Archival mask=True enabled
+                                        reuse_weights=self.phase1_reuse_weights)
 
                 # Extract DataArray
                 var_name = var if var in ds.data_vars else list(ds.data_vars)[0]
                 data = ds[var_name].values
 
                 # Align predictor NaNs to the certified target footprint.
-                data = np.where(np.isnan(y[0]), np.nan, data)
+                data = mask_to_target_footprint(
+                    data, y[0], var, source=str(self.target_file),
+                    target_label=f"target ('{CONFIG[self.exp].get('target_source')}' observations)",
+                )
                 x.append(data)
 
         x = np.stack(x, axis=0)
