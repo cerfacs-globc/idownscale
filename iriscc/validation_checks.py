@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -309,7 +310,9 @@ def check_weights_orientation(weights_dir: str | Path, names: list[str]) -> list
         for label, field in (("lat", ii), ("lon", jj)):
             num = matrix @ field.reshape(-1).astype("float64")
             g = np.where(has, num / np.where(has, sums, 1.0), np.nan).reshape(nlat_t, nlon_t)
-            with np.errstate(all="ignore"):
+            with warnings.catch_warnings():
+                # rows or columns without any weight are NaN by design
+                warnings.filterwarnings("ignore", message="Mean of empty slice", category=RuntimeWarning)
                 profile = np.nanmean(g, axis=1) if label == "lat" else np.nanmean(g, axis=0)
             finite = np.isfinite(profile)
             if finite.sum() < 3 or np.nanstd(profile) == 0:

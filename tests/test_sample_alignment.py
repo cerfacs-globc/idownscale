@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -59,3 +61,18 @@ def test_target_dir_allows_checking_inputs_without_target(tmp_path):
     result = check_sample_alignment(test_inputs, target_dir=phase1)
     assert not result["ok"]
     assert result["best"] == "flipud"
+
+
+def test_masked_cells_do_not_raise_runtime_warnings(tmp_path):
+    """Cells that are NaN in every sample (outside the target footprint) are expected, not a warning."""
+    _write_samples(tmp_path)
+    for path in tmp_path.glob("sample_*.npz"):
+        with np.load(path) as data:
+            x, y = data["x"].copy(), data["y"].copy()
+        x[:, :10, :] = np.nan
+        y[:, :10, :] = np.nan
+        np.savez(path, x=x, y=y)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        result = check_sample_alignment(tmp_path)
+    assert result["ok"]
