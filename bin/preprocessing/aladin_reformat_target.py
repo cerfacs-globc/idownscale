@@ -15,6 +15,12 @@ sys.path.append('.')
 from bin.training.predict_loop import get_target_format
 from iriscc.datautils import Data, reformat_as_target
 from iriscc.settings import CONFIG, RCM_RAW_DIR, DATES_BC_TEST_HIST
+from iriscc.variables import get_unit
+
+
+def _set_registry_units(dataset, var: str) -> None:
+    """Record the canonical unit of the reformatted variable."""
+    dataset[var].attrs["units"] = get_unit(var)
 
 if __name__ == '__main__':
 
@@ -51,5 +57,6 @@ if __name__ == '__main__':
                         reuse_weights=True)
         
         ds_test_future[var][i] = ds[var].values
+    _set_registry_units(ds_test_future, var)
     ds_test_future.to_netcdf(RCM_RAW_DIR/f'ALADIN_reformat/{var}_EUR-12_CNRM-ESM2-1_{period}_r1i1p1f2_CNRM-MF_CNRM-ALADIN64E1_v1-r1_day_{startdate}-{enddate}_reformat_{target}.nc')
 
