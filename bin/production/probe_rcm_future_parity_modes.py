@@ -34,7 +34,7 @@ def load_batch_dataset(get_bc_data, source_name, var, date, ssp, *, domain_overr
     ds = select_daily_window(ds, date)
     if spec.get("geometry") != "rcm":
         ds = crop_domain_from_ds(ds, domain_override if domain_override is not None else get_bc_data.domain)
-    ds[var].values = get_bc_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+    ds[var].values = get_bc_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
     return ds
 
 

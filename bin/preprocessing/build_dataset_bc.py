@@ -181,7 +181,7 @@ if __name__=="__main__":
         ds = require_expected_time_length(ds, dates, source_name, var, "dataset")
         if spec.get("geometry") != "rcm":
             ds = crop_domain_from_ds(ds, domain_override if domain_override is not None else get_bc_data.domain)
-        ds[var].values = get_bc_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+        ds[var].values = get_bc_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
         return ds
 
     def process_period(dates, label):

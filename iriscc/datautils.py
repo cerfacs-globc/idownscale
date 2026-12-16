@@ -1,3 +1,4 @@
+import warnings
 """
 Useful functions for data processing and reformatting.
 
@@ -699,14 +700,36 @@ class Data:
       ds = self._standardize_source_geometry(ds, spec.get("geometry", "none"))
       return ds
 
-   def clean_data(self, data, var, data_type=None):
+   def clean_data(self, data, var, data_type=None, units=None):
+      """Put data in registry units (K, mm/day), using the declared `units` when known.
+
+      Unknown or missing units fall back to the former heuristics, with a warning.
+      """
+      u = (units or "").strip().lower().replace(" ", "")
       if is_precipitation(var):
          data[data < 0] = 0.
-         if data_type == "gcm" or data_type =="rcm":
-            data = data * 3600 * 24
+         if u:
+            per_second = any(t in u for t in ("s-1", "s^-1", "/s", "persecond"))
+            per_day = any(t in u for t in ("day", "d-1", "d^-1", "/d"))
+            if per_second:
+               data = data * 3600 * 24
+            elif not per_day:
+               warnings.warn(f"{var}: unrecognised units '{units}', falling back on data_type '{data_type}'")
+               if data_type in ("gcm", "rcm"):
+                  data = data * 3600 * 24
+         else:
+            warnings.warn(f"{var}: no units attribute, falling back on data_type '{data_type}'")
+            if data_type in ("gcm", "rcm"):
+               data = data * 3600 * 24
       if is_temperature(var):
-         if np.nanmean(data) < 100:
+         if u in ("k", "kelvin"):
+            pass
+         elif u in ("c", "degc", "degreec", "degrees_c", "celsius", "degree_celsius", "degrees_celsius"):
             data = data + 273.15
+         else:
+            warnings.warn(f"{var}: units '{units}' not recognised, guessing K/degC from the mean")
+            if np.nanmean(data) < 100:
+               data = data + 273.15
       return data
 
    def get_era5_dataset(self, var:str, date, lapse_rate_correction:bool=False, orog_target_file:str=None, reuse_weights:bool=False):
@@ -766,7 +789,7 @@ class Data:
       # v48 Reference: Crop AFTER correction
       ds = self.crop_time_dim(ds, date)
       ds = crop_domain_from_ds(ds, self.domain)
-      ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "era5"))
+      ds[var].values = self.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type", "era5"))
       return ds
 
    def get_gcm_dataset(self, var:str, date, ssp:str=None, lapse_rate_correction:bool=False, orog_target_file:str=None,
@@ -843,7 +866,7 @@ class Data:
       # v48 Reference: Crop AFTER correction
       ds = self.crop_time_dim(ds, date)
       ds = crop_domain_from_ds(ds, self.domain)
-      ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "gcm"))
+      ds[var].values = self.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type", "gcm"))
       return ds
 
 
@@ -944,13 +967,13 @@ class Data:
          ds = ds.assign_coords(y = (["y"], found["y"]))
       ds["x"] = ds["x"].values * 1000
       ds["y"] = ds["y"].values * 1000
-      ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", "rcm"))
+      ds[var].values = self.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type", "rcm"))
       return ds
 
    def get_safran_dataset(self, var:str, date):
       ds = self._open_source_dataset("safran", var, date=date)
       ds = self.crop_time_dim(ds, date)
-      ds[var].values = self.clean_data(ds[var].values, var, data_type="safran")
+      ds[var].values = self.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type="safran")
       ds[var].values = remove_countries(ds[var].values)
       return ds
 
@@ -969,7 +992,7 @@ class Data:
          ds = apply_landseamask(ds, mask_type, variables=[var], source_spec=spec)
       if not skip_domain_crop:
          ds = crop_domain_from_ds(ds, self.domain)
-      ds[var].values = self.clean_data(ds[var].values, var, data_type=spec.get("data_type", source_name))
+      ds[var].values = self.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type", source_name))
       return ds
 
    def crop_time_dim(self, ds, date=None):

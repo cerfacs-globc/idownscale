@@ -190,6 +190,7 @@ def prepare_native_target_batches(
             ds_target[var].values = get_data.clean_data(
                 ds_target[var].values,
                 var,
+                units=ds_target[var].attrs.get("units"),
                 data_type=get_data.get_source_spec(source_name).get("data_type"),
             )
             ds_target = reformat_as_target(
@@ -278,7 +279,7 @@ def build_coarse_bridge_target(get_data: Data, source_name: str, var: str, date,
         ds = get_data._standardize_source_geometry(ds, spec.get("geometry", "none"))
         if spec.get("geometry") != "rcm":
             ds = crop_domain_from_ds(ds, domain)
-        ds[var].values = get_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+        ds[var].values = get_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
         return ds
     except Exception:
         ds.close()
