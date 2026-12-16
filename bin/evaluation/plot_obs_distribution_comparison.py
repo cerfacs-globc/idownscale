@@ -19,8 +19,9 @@ import xarray as xr
 
 sys.path.append(".")
 
+from iriscc.datautils import return_unit
 from iriscc.runtime_paths import require_existing_file, require_match, resolve_runtime_sample_dir, resolve_sample_file
-from iriscc.settings import GRAPHS_DIR, METRICS_DIR, get_metrics_test_name, get_prediction_output_path
+from iriscc.settings import CONFIG, GRAPHS_DIR, METRICS_DIR, get_metrics_test_name, get_prediction_output_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -28,7 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--exp", required=True, help="Experiment name.")
     parser.add_argument("--simu", default="gcm", help="Raw simulation variant, e.g. gcm or rcm.")
     parser.add_argument("--simu-test", default="gcm_bc", help="Bias-corrected simulation variant, e.g. gcm_bc.")
-    parser.add_argument("--var", default="tas", help="Variable name.")
+    parser.add_argument("--var", default=None, help="Variable name (default: the experiment target variable).")
     parser.add_argument("--startdate", required=True, help="YYYYMMDD start date.")
     parser.add_argument("--enddate", required=True, help="YYYYMMDD end date.")
     parser.add_argument("--ml-models", default="", help="Comma-separated ML test names to compare.")
@@ -111,6 +112,7 @@ def model_slug(models: list[str]) -> str:
 
 def main() -> None:
     args = parse_args()
+    args.var = args.var or CONFIG[args.exp]["target_vars"][0]
     ml_models = [item.strip() for item in args.ml_models.split(",") if item.strip()]
 
     dates = list(pd.date_range(args.startdate, args.enddate, freq=f"{args.stride_days}D"))
@@ -156,7 +158,7 @@ def main() -> None:
         centers, density = smooth_density(values)
         ax.plot(centers, density, color=color, label=label, linewidth=2.3)
         ax.axvline(np.nanmean(values), color=color, linestyle="--", linewidth=1.5)
-    ax.set_xlabel(f"{args.var} [K]")
+    ax.set_xlabel(f"{args.var} [{return_unit(args.var)}]")
     ax.set_ylabel("Density")
     ax.set_title(f"{args.exp} historical distribution comparison ({args.startdate}-{args.enddate}, stride {args.stride_days}d)")
     ax.legend(loc="upper right")

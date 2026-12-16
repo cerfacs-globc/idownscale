@@ -20,6 +20,7 @@ import numpy as np
 from iriscc.provenance import build_prov_bundle, inventory_paths, print_resolved_context, utc_now_iso, write_provjson
 from iriscc.settings import CONFIG, get_train_split_dates
 from iriscc.splits import resolve_split_index, sorted_sample_files, split_boundaries, validate_split_order  # noqa: F401
+from iriscc.variables import log_transformed_channels
 
 def update_statistics(current_sum: float,
                       square_sum: float,
@@ -136,6 +137,7 @@ if __name__=="__main__":
     min_vals = np.full(ch, np.inf, dtype=np.float64)
     max_vals = np.full(ch, -np.inf, dtype=np.float64)
 
+    log_channels = set(log_transformed_channels(channels))
     for nb, sample in enumerate(dataset):
         print(sample)
 
@@ -149,9 +151,9 @@ if __name__=="__main__":
             # Fallback condition if no y is present (e.g. inference samples)
             condition = np.isnan(x[0])
 
-        for c, channel in enumerate(channels[:-1]):  # Exclude the last channel (target)
+        for c in range(len(channels) - 1):  # Exclude the last channel (target)
             x[c][condition] = np.nan
-            if channel == "pr input":
+            if c in log_channels:
                 x[c][np.isnan(x[c])] = 0.
                 x[c] = np.log10(1 + x[c])  # Apply log transformation to precipitation input
                 x[c][condition] = np.nan

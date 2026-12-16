@@ -190,6 +190,7 @@ def prepare_native_target_batches(
             ds_target[var].values = get_data.clean_data(
                 ds_target[var].values,
                 var,
+                units=ds_target[var].attrs.get("units"),
                 data_type=get_data.get_source_spec(source_name).get("data_type"),
             )
             ds_target = reformat_as_target(
@@ -278,7 +279,7 @@ def build_coarse_bridge_target(get_data: Data, source_name: str, var: str, date,
         ds = get_data._standardize_source_geometry(ds, spec.get("geometry", "none"))
         if spec.get("geometry") != "rcm":
             ds = crop_domain_from_ds(ds, domain)
-        ds[var].values = get_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+        ds[var].values = get_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
         return ds
     except Exception:
         ds.close()
@@ -376,7 +377,7 @@ if __name__ == "__main__":
     start_time = utc_now_iso()
     parser = argparse.ArgumentParser(description="Build daily sample datasets from simulation fields")
     parser.add_argument("--exp", type=str, help="Experiment name (e.g., exp5)", default="exp5")
-    parser.add_argument("--var", type=str, help="Variable to use", default="tas")
+    parser.add_argument("--var", type=str, help="Variable to use (default: the experiment target variable)", default=None)
     parser.add_argument("--simu", type=str, help="Simulation family", default="gcm")
     parser.add_argument("--ssp", type=str, default=None, help="Scenario override. Defaults to experiment config.")
     parser.add_argument("--corrected", action="store_true", help="Use bias-corrected simulation files and write dataset_<exp>_test_<simu>_bc")
@@ -407,7 +408,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     exp = args.exp
-    var = args.var
+    var = args.var or CONFIG[exp]["target_vars"][0]
     ssp = args.ssp or CONFIG[exp]["ssp"]
     bc_tag = normalize_bc_tag(args.bc_tag)
     domain = CONFIG[exp]["domain"]

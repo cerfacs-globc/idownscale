@@ -13,7 +13,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Compare RCM remap modes against archive for selected future dates.")
     parser.add_argument("--exp", default="exp5")
     parser.add_argument("--simu", default="rcm")
-    parser.add_argument("--var", default="tas")
+    parser.add_argument("--var", default=None, help="Variable (default: the experiment target variable).")
     parser.add_argument("--ssp", default="ssp585")
     parser.add_argument("--archive-root", required=True)
     parser.add_argument("--dates", nargs="+", required=True)
@@ -34,7 +34,7 @@ def load_batch_dataset(get_bc_data, source_name, var, date, ssp, *, domain_overr
     ds = select_daily_window(ds, date)
     if spec.get("geometry") != "rcm":
         ds = crop_domain_from_ds(ds, domain_override if domain_override is not None else get_bc_data.domain)
-    ds[var].values = get_bc_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+    ds[var].values = get_bc_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
     return ds
 
 
@@ -63,6 +63,7 @@ def stats(arr, ref):
 def main():
     args = parse_args()
     exp = args.exp
+    args.var = args.var or CONFIG[exp]["target_vars"][0]
     domain = CONFIG[exp]["domain"]
     bc_domain = CONFIG[exp].get("bc_domain", domain)
     gcm_source = CONFIG[exp].get("gcm_source", "gcm_cnrm_cm6_1")

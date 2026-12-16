@@ -9,6 +9,9 @@ can be declared from the settings module without touching this file::
         "tas_min": {"lapse_rate": None},   # partial override of a registered variable
     }
 
+``ibicus_name`` is the name the ibicus library knows the variable by, when it differs from ours
+(``tas_min`` is ``tasmin`` there); it defaults to the variable name itself.
+
 ``lapse_rate`` is in K/m. One value is applied to every temperature variable: the true rate
 depends on quantities we do not have (season, stability, minimum versus maximum), so the same
 approximation is used for all of them, as for the sea-level pressure that models diagnose.
@@ -27,9 +30,9 @@ DEFAULT_VARIABLES = {
     "tas": dict(_TEMPERATURE),
     "tasmin": dict(_TEMPERATURE),
     "tasmax": dict(_TEMPERATURE),
-    "tas_min": dict(_TEMPERATURE),
-    "tas_max": dict(_TEMPERATURE),
-    "tas_mean": dict(_TEMPERATURE),
+    "tas_min": {**_TEMPERATURE, "ibicus_name": "tasmin"},
+    "tas_max": {**_TEMPERATURE, "ibicus_name": "tasmax"},
+    "tas_mean": {**_TEMPERATURE, "ibicus_name": "tas"},
     "pr": {"kind": "precipitation", "unit": "mm/day", "lapse_rate": None},
     "sfcWind": {"kind": "wind", "unit": "m/s", "lapse_rate": None},
     "psl": {"kind": "pressure", "unit": "Pa", "lapse_rate": None},
@@ -85,3 +88,35 @@ def get_lapse_rate(var: str) -> float | None:
     """Lapse rate in K/m for the elevation correction, or None if ``var`` gets none."""
     spec = get_variable_spec(var, strict=False)
     return None if spec is None else spec.get("lapse_rate")
+
+
+def get_ibicus_name(var: str) -> str:
+    """Name of ``var`` in the ibicus library (``tas_min`` -> ``tasmin``); ``var`` itself when none is declared."""
+    spec = get_variable_spec(var, strict=False)
+    return var if spec is None else spec.get("ibicus_name", var)
+
+
+INPUT_CHANNEL_SUFFIX = " input"
+
+
+def log_transformed_channels(channels) -> list[int]:
+    """Indices of the ``"<var> input"`` channels whose variable is a precipitation (log10(1 + x) is applied to them)."""
+    return [
+        index
+        for index, name in enumerate(channels)
+        if name.endswith(INPUT_CHANNEL_SUFFIX) and is_precipitation(name[: -len(INPUT_CHANNEL_SUFFIX)])
+    ]
+
+
+# kind -> (ibicus metric names, trend type). Other kinds get no metric and an additive trend.
+_BC_DIAGNOSTICS = {
+    "temperature": (("cold_days", "warm_days"), "additive"),
+    "precipitation": (("dry_days", "wet_days"), "multiplicative"),
+}
+
+
+def get_bc_diagnostics(var: str) -> tuple[list[str], str]:
+    """(ibicus metric names, trend type) used to evaluate the bias correction of ``var``."""
+    spec = get_variable_spec(var, strict=False)
+    metric_names, trend_type = _BC_DIAGNOSTICS.get(spec["kind"] if spec else None, ((), "additive"))
+    return list(metric_names), trend_type

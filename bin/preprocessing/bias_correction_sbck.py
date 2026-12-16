@@ -21,6 +21,8 @@ from ibicus.evaluate import marginal, metrics, trend
 
 from bin.preprocessing.build_dataset_pp import build_perfect_model_target
 from iriscc.datautils import Data, align_elevation_to_grid, reformat_as_target, return_unit
+from iriscc.plot_labels import value_range, year_span
+from iriscc.variables import get_bc_diagnostics, get_ibicus_name
 from iriscc.settings import (
     CONFIG,
     GRAPHS_DIR,
@@ -303,7 +305,8 @@ if __name__ == "__main__":
     parser.add_argument("--exp", type=str, help="Experiment name (e.g., exp1)")
     parser.add_argument("--ssp", type=str, help="SSP scenario (e.g., ssp585)")
     parser.add_argument("--simu", type=str, help="Simulation alias or model source key", default="gcm")
-    parser.add_argument("--var", type=str, help="Scalar variable to bias-correct", default="tas")
+    parser.add_argument("--var", type=str, default=None,
+                        help="Scalar variable to bias-correct. Defaults to the experiment target variable (CONFIG[exp]['target_vars'][0]).")
     parser.add_argument("--test", action="store_true", help="Skip expensive diagnostics and only materialize corrected outputs")
     parser.add_argument("--bc-tag", type=str, default=None, help="Optional suffix to keep BC outputs separate across methods.")
     args = parser.parse_args()
@@ -311,7 +314,10 @@ if __name__ == "__main__":
     exp = args.exp
     ssp = args.ssp
     simu = args.simu
-    var = args.var
+    var = args.var or CONFIG[exp]["target_vars"][0]
+    ibicus_var = get_ibicus_name(var)  # ibicus evaluation plots only
+    metric_names, trend_type = get_bc_diagnostics(var)
+    diagnostic_metrics = [getattr(metrics, name) for name in metric_names]
     bc_tag = normalize_bc_tag(args.bc_tag)
     domain = CONFIG[exp]["domain"]
     bc_domain = CONFIG[exp].get("bc_domain", [-12.5, 27.5, 31., 71.])
@@ -343,25 +349,25 @@ if __name__ == "__main__":
         print("Skipping SBCK diagnostics in --test mode", flush=True)
     else:
         var_marginal_bias_data = marginal.calculate_marginal_bias(
-            metrics=[metrics.cold_days, metrics.warm_days],
+            metrics=diagnostic_metrics,
             percentage_or_absolute="absolute",
             obs=test_obs,
             raw=test_hist[simu],
             CDFt=test_hist_bc,
         )
-        plot = marginal.plot_marginal_bias(variable=var, bias_df=var_marginal_bias_data)
+        plot = marginal.plot_marginal_bias(variable=ibicus_var, bias_df=var_marginal_bias_data)
         plot.savefig(GRAPHS_DIR / f"biascorrection/{var}_sbck_bias_boxplot_{simu}.png")
 
         var_trend_bias_data = trend.calculate_future_trend_bias(
             statistics=["mean", 0.05, 0.95],
-            trend_type="additive",
+            trend_type=trend_type,
             raw_validate=test_hist[simu],
             raw_future=test_future[simu],
-            metrics=[metrics.cold_days, metrics.warm_days],
+            metrics=diagnostic_metrics,
             CDFt=[test_hist_bc, test_future_bc],
         )
 
-        plot = trend.plot_future_trend_bias_boxplot(variable=var, bias_df=var_trend_bias_data, remove_outliers=True)
+        plot = trend.plot_future_trend_bias_boxplot(variable=ibicus_var, bias_df=var_trend_bias_data, remove_outliers=True)
         plot.savefig(GRAPHS_DIR / f"biascorrection/{var}_sbck_bias_futur_trend_{ssp}_{simu}.png")
 
         y0_mean = np.mean(train_obs, axis=(1, 2))
@@ -377,7 +383,7 @@ if __name__ == "__main__":
             y0_mean,
             x0_mean,
             z0_mean,
-            title=f"Daily {var} over the historical Train period (1980-1999)",
+            title=f"Daily {var} over the historical Train period ({year_span(train_hist['dates'])})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_train_hist_tprofiles_{simu}.png",
             var=var,
             simu=simu,
@@ -386,7 +392,7 @@ if __name__ == "__main__":
             y1_mean,
             x1_mean,
             z1_mean,
-            title=f"Daily {var} over the historical Test period (2000-2014)",
+            title=f"Daily {var} over the historical Test period ({year_span(test_hist['dates'])})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_test_hist_tprofiles_{simu}.png",
             var=var,
             simu=simu,
@@ -395,16 +401,19 @@ if __name__ == "__main__":
             None,
             x2_mean,
             z2_mean,
-            title=f"Daily {var} over the future Test period (2015-2100 {ssp})",
+            title=f"Daily {var} over the future Test period ({year_span(test_future['dates'])} {ssp})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_test_future_tprofiles_{ssp}_{simu}.png",
             var=var,
             simu=simu,
         )
 
         plt.figure(figsize=(6, 6))
-        plt.scatter(x1_mean, z1_mean, color="blue", s=5, label="2000-2014")
-        plt.scatter(x2_mean, z2_mean, color="green", s=5, label=f"2015-2100 {ssp}")
-        plt.plot(np.arange(270, 300), np.arange(270, 300), color="black")
+        low, high = value_range(x1_mean, z1_mean, x2_mean, z2_mean)
+        plt.scatter(x1_mean, z1_mean, color="blue", s=5, label=year_span(test_hist["dates"]))
+        plt.scatter(x2_mean, z2_mean, color="green", s=5, label=f"{year_span(test_future['dates'])} {ssp}")
+        plt.plot([low, high], [low, high], color="black")
+        plt.xlim(low, high)
+        plt.ylim(low, high)
         plt.legend()
         unit = return_unit(var)
         plt.xlabel(f"{var} {simu} ({unit})")
@@ -456,7 +465,7 @@ if __name__ == "__main__":
             x0_hist,
             z0_hist,
             dates,
-            title=f"Monthly mean {var} over the historical Train period (1980-1999)",
+            title=f"Monthly mean {var} over the historical Train period ({year_span(train_hist['dates'])})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_train_hist_histo_{simu}.png",
             var=var,
             simu=simu,
@@ -467,7 +476,7 @@ if __name__ == "__main__":
             x1_hist,
             z1_hist,
             dates,
-            title=f"Monthly mean {var} over the historical Test period (2000-2014)",
+            title=f"Monthly mean {var} over the historical Test period ({year_span(test_hist['dates'])})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_test_hist_histo_{simu}.png",
             var=var,
             simu=simu,
@@ -478,7 +487,7 @@ if __name__ == "__main__":
             x2_hist,
             z2_hist,
             dates,
-            title=f"Monthly mean {var} over the future Test period (2015-2100 {ssp})",
+            title=f"Monthly mean {var} over the future Test period ({year_span(test_future['dates'])} {ssp})",
             savedir=GRAPHS_DIR / f"biascorrection/{var}_sbck_test_future_histo_{ssp}_{simu}.png",
             var=var,
             simu=simu,

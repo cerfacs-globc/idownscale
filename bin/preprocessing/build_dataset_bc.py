@@ -61,14 +61,26 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser(description="Isolated Decoupled BC Dataset Builder")
     parser.add_argument("--simu", type=str, default="simu")
     parser.add_argument("--ssp", type=str, default="historical")
-    parser.add_argument("--var", type=str, default="tas")
+    parser.add_argument("--var", type=str, default=None, help="Variable (default: the experiment target variable).")
     parser.add_argument("--paired-vars", type=str, default=None, help="Optional comma-separated pair of variables to package jointly, e.g. uas,vas.")
     parser.add_argument("--exp", type=str, default="exp5")
-    parser.add_argument("--start_date", type=str, default=None)
-    parser.add_argument("--end_date", type=str, default=None)
+    parser.add_argument(
+        "--start_date",
+        type=str,
+        default=None,
+        help="BENCHMARK ONLY, not for normal use. With --end_date, replaces train_hist by this range and "
+        "SKIPS test_hist and test_future. Normal runs take all periods from the experiment settings.",
+    )
+    parser.add_argument(
+        "--end_date",
+        type=str,
+        default=None,
+        help="BENCHMARK ONLY (see --start_date).",
+    )
     parser.add_argument("--output_dir", type=str, default=None)
     parser.add_argument("--test", action="store_true", help="Test mode: process 1 day per period")
     args = parser.parse_args()
+    args.var = args.var or CONFIG[args.exp]["target_vars"][0]
     paired_vars = [item.strip() for item in (args.paired_vars or "").split(",") if item.strip()]
     if paired_vars and len(paired_vars) != 2:
         raise ValueError("--paired-vars requires exactly two comma-separated variables.")
@@ -180,7 +192,7 @@ if __name__=="__main__":
         ds = require_expected_time_length(ds, dates, source_name, var, "dataset")
         if spec.get("geometry") != "rcm":
             ds = crop_domain_from_ds(ds, domain_override if domain_override is not None else get_bc_data.domain)
-        ds[var].values = get_bc_data.clean_data(ds[var].values, var, data_type=spec.get("data_type"))
+        ds[var].values = get_bc_data.clean_data(ds[var].values, var, units=ds[var].attrs.get("units"), data_type=spec.get("data_type"))
         return ds
 
     def process_period(dates, label):
@@ -316,6 +328,11 @@ if __name__=="__main__":
     # Apply CLI Overrides for 31-Day Certification Benchmarking
     if args.start_date and args.end_date:
         print(f"--- Applying Benchmark Date Overrides: {args.start_date} to {args.end_date} ---", flush=True)
+        print(
+            "WARNING: benchmark override active: train_hist replaced by this range, test_hist and "
+            "test_future are SKIPPED. Do not use for normal runs.",
+            flush=True,
+        )
         dates_bc_train_hist = pd.date_range(
             start=args.start_date,
             end=args.end_date,
