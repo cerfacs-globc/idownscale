@@ -16,12 +16,12 @@ def test_temperature_uses_declared_units_not_magnitude(var):
 
 
 def test_temperature_unknown_units_falls_back_with_warning():
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match="not recognised"):
         assert _clean("tas_min", [10.0]).tolist() == [283.15]
 
 
 def test_precipitation_units():
     assert _clean("pr", [1e-5], units="kg m-2 s-1")[0] == pytest.approx(0.864)
     assert _clean("pr", [2.0], units="mm/day", data_type="gcm")[0] == 2.0
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match="no units attribute"):
         assert _clean("pr", [1e-5], data_type="gcm")[0] == pytest.approx(0.864)
