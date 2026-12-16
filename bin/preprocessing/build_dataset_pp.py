@@ -376,7 +376,7 @@ if __name__ == "__main__":
     start_time = utc_now_iso()
     parser = argparse.ArgumentParser(description="Build daily sample datasets from simulation fields")
     parser.add_argument("--exp", type=str, help="Experiment name (e.g., exp5)", default="exp5")
-    parser.add_argument("--var", type=str, help="Variable to use", default="tas")
+    parser.add_argument("--var", type=str, help="Variable to use (default: the experiment target variable)", default=None)
     parser.add_argument("--simu", type=str, help="Simulation family", default="gcm")
     parser.add_argument("--ssp", type=str, default=None, help="Scenario override. Defaults to experiment config.")
     parser.add_argument("--corrected", action="store_true", help="Use bias-corrected simulation files and write dataset_<exp>_test_<simu>_bc")
@@ -407,7 +407,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     exp = args.exp
-    var = args.var
+    var = args.var or CONFIG[exp]["target_vars"][0]
     ssp = args.ssp or CONFIG[exp]["ssp"]
     bc_tag = normalize_bc_tag(args.bc_tag)
     domain = CONFIG[exp]["domain"]

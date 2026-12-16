@@ -46,6 +46,13 @@ _GENERIC_FILES = [
     "bin/evaluation/compute_value_metrics.py",
     "bin/evaluation/compute_test_metrics_day_fast.py",
     "iriscc/hparams.py",
+    "bin/preprocessing/build_dataset_bc.py",
+    "bin/preprocessing/build_dataset_pp.py",
+    "bin/evaluation/validate_bc_outputs.py",
+    # run_obs_workflow.py is left out on purpose: its --speed-var/--u-var/--v-var wind-product options default to wind names.
+    "bin/evaluation/plot_obs_distribution_comparison.py",
+    "bin/evaluation/run_obs_comparison_suite.py",
+    "bin/production/probe_rcm_future_parity_modes.py",
 ]
 _NAME_PREFIX = re.compile("^(" + "|".join(re.escape(n) for n in DEFAULT_VARIABLES) + r")[*]")
 

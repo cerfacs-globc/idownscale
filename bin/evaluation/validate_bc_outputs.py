@@ -32,6 +32,7 @@ import xarray as xr
 sys.path.append(".")
 
 from iriscc.settings import (
+    CONFIG,
     DATASET_BC_DIR,
     GRAPHS_DIR,
     METRICS_DIR,
@@ -82,7 +83,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Scientific BC validation and archive parity checks.")
     parser.add_argument("--exp", default="exp5")
     parser.add_argument("--simu", required=True, help="Simulation alias or source key, e.g. gcm or rcm")
-    parser.add_argument("--var", default="tas")
+    parser.add_argument("--var", default=None, help="Variable (default: the experiment target variable).")
     parser.add_argument("--ssp", default="ssp585")
     parser.add_argument(
         "--archive-root",
@@ -322,6 +323,7 @@ def compare_corrected_samples(candidate_dir: Path, archive_dir: Path) -> list[di
 
 def main() -> int:
     args = parse_args()
+    args.var = args.var or CONFIG[args.exp]["target_vars"][0]
 
     train_hist, test_hist, test_future, train_hist_bc_ds, test_hist_bc_ds, test_future_bc_ds = load_current_bc(
         args.exp,

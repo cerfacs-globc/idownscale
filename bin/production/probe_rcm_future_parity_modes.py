@@ -13,7 +13,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Compare RCM remap modes against archive for selected future dates.")
     parser.add_argument("--exp", default="exp5")
     parser.add_argument("--simu", default="rcm")
-    parser.add_argument("--var", default="tas")
+    parser.add_argument("--var", default=None, help="Variable (default: the experiment target variable).")
     parser.add_argument("--ssp", default="ssp585")
     parser.add_argument("--archive-root", required=True)
     parser.add_argument("--dates", nargs="+", required=True)
@@ -63,6 +63,7 @@ def stats(arr, ref):
 def main():
     args = parse_args()
     exp = args.exp
+    args.var = args.var or CONFIG[exp]["target_vars"][0]
     domain = CONFIG[exp]["domain"]
     bc_domain = CONFIG[exp].get("bc_domain", domain)
     gcm_source = CONFIG[exp].get("gcm_source", "gcm_cnrm_cm6_1")

@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--exp", required=True, help="Experiment name.")
     parser.add_argument("--simu", default="gcm", help="Raw simulation variant, e.g. gcm or rcm.")
     parser.add_argument("--simu-test", default="gcm_bc", help="Bias-corrected simulation variant, e.g. gcm_bc.")
-    parser.add_argument("--var", default="tas", help="Variable name.")
+    parser.add_argument("--var", default=None, help="Variable name (default: the experiment target variable).")
     parser.add_argument("--startdate", required=True, help="Metrics start date, YYYYMMDD.")
     parser.add_argument("--enddate", required=True, help="Metrics end date, YYYYMMDD.")
     parser.add_argument("--value-startdate", required=True, help="VALUE start date, YYYYMMDD.")
@@ -37,6 +37,10 @@ def run_command(command: list[str]) -> None:
 
 def main() -> None:
     args = parse_args()
+    sys.path.insert(0, str(PROJECT_ROOT))
+    from iriscc.settings import CONFIG
+
+    args.var = args.var or CONFIG[args.exp]["target_vars"][0]
     raw_test = f"{args.simu}_raw"
     bc_test = "baseline"
 

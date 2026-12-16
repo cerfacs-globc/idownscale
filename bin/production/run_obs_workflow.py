@@ -149,7 +149,7 @@ def parse_args() -> argparse.Namespace:
         default="gcm",
         help="Simulation alias or model source key for phase2 steps, e.g. gcm, rcm, cordex, gcm_cnrm_cm6_1.",
     )
-    parser.add_argument("--var", default="tas", help="Variable for phase2 steps.")
+    parser.add_argument("--var", default=None, help="Variable for phase2 steps (default: the experiment target variable).")
     parser.add_argument("--paired-vars", default=None, help="Optional comma-separated pair of variables for paired multivariate BC methods.")
     parser.add_argument(
         "--max-fit-samples",
@@ -426,6 +426,7 @@ def main() -> int:
     steps = maybe_add_default_comparison_step(steps, args)
     exp = args.exp
     exp_cfg = CONFIG[exp]
+    args.var = args.var or exp_cfg["target_vars"][0]
     ssp = args.ssp or exp_cfg.get("ssp", "ssp585")
     bc_method = args.bc_method or exp_cfg.get("bias_correction_method", "ibicus_cdft")
     paired_vars = [item.strip() for item in (args.paired_vars or "").split(",") if item.strip()]
