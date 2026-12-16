@@ -1,3 +1,4 @@
+import importlib
 import json
 
 import pytest
@@ -99,3 +100,24 @@ def test_log10_transform():
     assert torch.isclose(x_out[1, 0, 0], torch.tensor(1.0))
     # chan 0 should be unchanged
     assert x_out[0, 0, 0] == 10.0
+
+
+def test_log10_transform_follows_the_variable_kind_not_its_name(monkeypatch):
+    settings = importlib.import_module("iriscc.settings")
+    monkeypatch.setattr(settings, "VARIABLE_OVERRIDES", {"prc": {"kind": "precipitation", "unit": "mm/day"}}, raising=False)
+    trans = Log10Transform(channels=["elevation", "prc input", "tas input", "prc target"])
+    x = torch.tensor([[[10.0]], [[9.0]], [[300.0]]])
+    y = torch.tensor([[[1.0]]])
+
+    x_out, _y_out = trans((x, y))
+
+    assert x_out[0, 0, 0] == 10.0
+    assert torch.isclose(x_out[1, 0, 0], torch.tensor(1.0))
+    assert x_out[2, 0, 0] == 300.0
+
+
+def test_log10_transform_leaves_temperature_channels_alone():
+    trans = Log10Transform(channels=["elevation", "tas_min input", "tas_min target"])
+    x = torch.tensor([[[10.0]], [[280.0]]])
+    x_out, _ = trans((x, torch.tensor([[[270.0]]])))
+    assert x_out[1, 0, 0] == 280.0

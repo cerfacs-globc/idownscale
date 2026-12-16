@@ -20,6 +20,8 @@ from iriscc.runtime_paths import require_match, resolve_runtime_sample_dir, reso
 from iriscc.settings import (CONFIG, PREDICTION_DIR,
                              DATES_BC_TEST_HIST, METRICS_DIR,
                              build_time_range,
+                             get_experiment_prediction_frequency,
+                             get_frequency_filename_token,
                              get_metrics_test_name)
 from iriscc.value_metrics import get_spatial_metrics
 
@@ -80,7 +82,10 @@ def main():
     parser.add_argument("--simu-test", type=str, default=None, help="Simulation test variant")
     parser.add_argument("--startdate", type=str, default=DATES_BC_TEST_HIST[0].strftime("%Y%m%d"), help="Historical validation start date")
     parser.add_argument("--enddate", type=str, default=DATES_BC_TEST_HIST[-1].strftime("%Y%m%d"), help="Historical validation end date")
+    parser.add_argument("--var", type=str, default=None,
+                        help="Predicted variable. Defaults to the experiment target variable (CONFIG[exp]['target_vars'][0]).")
     args = parser.parse_args()
+    pred_var = args.var or CONFIG[args.exp]["target_vars"][0]
 
     # 1. Setup paths
     metric_dir = METRICS_DIR / args.exp
@@ -93,9 +98,10 @@ def main():
         pred_dates = build_time_range(args.startdate, args.enddate, "daily")
     else:
         period = "historical" if pd.Timestamp(args.enddate) <= DATES_BC_TEST_HIST[-1] else CONFIG[args.exp].get("ssp", "ssp585")
+        frequency_token = get_frequency_filename_token(get_experiment_prediction_frequency(args.exp))
         pred_files = require_match(
             PREDICTION_DIR,
-            f"tas*{period}*{args.startdate}_{args.enddate}_{args.exp}_{args.test_name}_{args.simu_test}.nc",
+            f"{pred_var}_{frequency_token}_*{period}*{args.startdate}_{args.enddate}_{args.exp}_{args.test_name}_{args.simu_test}.nc",
             "prediction file",
             allow_multiple=True,
         )
@@ -131,7 +137,7 @@ def main():
         if direct_samples:
             y_hat = np.asarray(data["x"][-1], dtype=np.float64)
         else:
-            y_hat = np.asarray(ds_pred.tas.isel(time=index).values, dtype=np.float64)
+            y_hat = np.asarray(ds_pred[pred_var].isel(time=index).values, dtype=np.float64)
         valid = np.isfinite(y) & np.isfinite(y_hat)
         if not np.any(valid):
             continue

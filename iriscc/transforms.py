@@ -19,6 +19,7 @@ from typing import List, Optional, Tuple, Union
 
 from iriscc.runtime_paths import require_existing_file, resolve_statistics_sample_dir as resolve_statistics_dir
 from iriscc.settings import IMERG_MASK
+from iriscc.variables import log_transformed_channels
 
 class StandardNormalisation():
     """
@@ -242,7 +243,7 @@ class DomainCrop:
 
 class Log10Transform:
     """
-    Applies a logarithmic transformation to the input data, specifically for the precipitations channel.
+    Applies log10(1 + x) to the precipitation input channels (found through the variable registry, not by name).
     """
     def __init__(self, channels:List[str]):
         self.channels = channels
@@ -250,7 +251,6 @@ class Log10Transform:
     def __call__(self, sample: Tuple[torch.Tensor, torch.Tensor]) -> Tuple[torch.Tensor, torch.Tensor]:
         x, y = sample
         x, y = torch.tensor(x), torch.tensor(y)
-        if 'pr input' in self.channels:
-            pr_i = self.channels.index('pr input')
-            x[pr_i, :, :] = torch.log10(1 + x[pr_i, :, :])
+        for channel_index in log_transformed_channels(self.channels):
+            x[channel_index, :, :] = torch.log10(1 + x[channel_index, :, :])
         return x, y

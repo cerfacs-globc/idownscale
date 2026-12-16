@@ -12,6 +12,7 @@ sys.path.append(".")
 from pathlib import Path
 
 from iriscc.settings import RUNS_DIR, CONFIG
+from iriscc.variables import is_precipitation
 
 
 class IRISCCHyperParameters:
@@ -56,7 +57,7 @@ class IRISCCHyperParameters:
         self.domain_crop = None
         self.channels = cfg["channels"]
         if loss is None:
-            self.loss = "masked_gamma_mae" if "pr" in cfg["target_vars"] else "masked_mse"
+            self.loss = "masked_gamma_mae" if any(is_precipitation(v) for v in cfg["target_vars"]) else "masked_mse"
         else:
             self.loss = loss
         self.dropout = dropout

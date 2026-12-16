@@ -1,8 +1,13 @@
+import ast
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 import xarray as xr
 
 from iriscc.datautils import Data, mask_reference_variable
+from iriscc.variables import DEFAULT_VARIABLES
 
 
 def _ds(**vars_):
@@ -30,3 +35,35 @@ def test_mask_var_missing_raises():
 def test_gcm_source_required():
     with pytest.raises(ValueError, match="no GCM source"):
         Data().get_gcm_dataset("tas", None)
+
+
+_ROOT = Path(__file__).resolve().parents[1]
+# Generic code: it must work for any registered variable, so it never spells one out.
+_GENERIC_FILES = [
+    "bin/preprocessing/bias_correction_ibicus.py",
+    "bin/preprocessing/bias_correction_sbck.py",
+    "bin/preprocessing/aladin_reformat_target.py",
+    "bin/evaluation/compute_value_metrics.py",
+    "bin/evaluation/compute_test_metrics_day_fast.py",
+    "iriscc/hparams.py",
+]
+_NAME_PREFIX = re.compile("^(" + "|".join(re.escape(n) for n in DEFAULT_VARIABLES) + r")[*]")
+
+
+def _spelled_out_variables(relative_path):
+    tree = ast.parse((_ROOT / relative_path).read_text())
+    hits = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if node.value in DEFAULT_VARIABLES or _NAME_PREFIX.match(node.value):
+                hits.append((node.lineno, node.value))
+        elif isinstance(node, ast.Attribute) and node.attr in DEFAULT_VARIABLES:
+            hits.append((node.lineno, f".{node.attr}"))
+        elif isinstance(node, ast.keyword) and node.arg in DEFAULT_VARIABLES:
+            hits.append((node.value.lineno, f"{node.arg}="))
+    return hits
+
+
+@pytest.mark.parametrize("relative_path", _GENERIC_FILES)
+def test_generic_code_does_not_spell_out_variable_names(relative_path):
+    assert _spelled_out_variables(relative_path) == []

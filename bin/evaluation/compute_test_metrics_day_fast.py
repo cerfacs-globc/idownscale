@@ -14,7 +14,8 @@ from tqdm import tqdm
 
 sys.path.append('.')
 from iriscc.settings import (CONFIG, PREDICTION_DIR, DATASET_BC_DIR,
-                             DATES_BC_TEST_HIST, METRICS_DIR, get_metrics_test_name)
+                             DATES_BC_TEST_HIST, METRICS_DIR, get_metrics_test_name,
+                             get_experiment_prediction_frequency, get_frequency_filename_token)
 
 def main():
     parser = argparse.ArgumentParser(description="Fast vectorized legacy metrics")
@@ -23,7 +24,11 @@ def main():
     parser.add_argument('--simu-test', type=str, default='gcm_bc', help='Simu variant')
     parser.add_argument('--startdate', type=str, default=DATES_BC_TEST_HIST[0].strftime('%Y%m%d'), help='Start date')
     parser.add_argument('--enddate', type=str, default=DATES_BC_TEST_HIST[-1].strftime('%Y%m%d'), help='End date')
+    parser.add_argument("--var", type=str, default=None,
+                        help="Predicted variable. Defaults to the experiment target variable (CONFIG[exp]['target_vars'][0]).")
     args = parser.parse_args()
+    pred_var = args.var or CONFIG[args.exp]["target_vars"][0]
+    frequency_token = get_frequency_filename_token(get_experiment_prediction_frequency(args.exp))
     metrics_test_name = get_metrics_test_name(args.test_name, args.simu_test)
 
     # Paths
@@ -34,7 +39,7 @@ def main():
     period = 'historical' if pd.Timestamp(args.enddate) <= DATES_BC_TEST_HIST[-1] else CONFIG[args.exp].get('ssp', 'ssp585')
     pred_files = list(
         PREDICTION_DIR.glob(
-            f'tas*{period}*{args.startdate}_{args.enddate}_{args.exp}_{metrics_test_name}.nc'
+            f"{pred_var}_{frequency_token}_*{period}*{args.startdate}_{args.enddate}_{args.exp}_{metrics_test_name}.nc"
         )
     )
     if not pred_files:
@@ -64,7 +69,7 @@ def main():
             data = np.load(sample_path)
             obs_list.append(data['y'][0])
             # Get pred from DS
-            pred_list.append(ds_pred.tas.sel(time=date, method='nearest').values)
+            pred_list.append(ds_pred[pred_var].sel(time=date, method='nearest').values)
             valid_dates.append(date)
             
     if not obs_list:
