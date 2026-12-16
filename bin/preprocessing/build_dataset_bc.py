@@ -64,8 +64,19 @@ if __name__=="__main__":
     parser.add_argument("--var", type=str, default=None, help="Variable (default: the experiment target variable).")
     parser.add_argument("--paired-vars", type=str, default=None, help="Optional comma-separated pair of variables to package jointly, e.g. uas,vas.")
     parser.add_argument("--exp", type=str, default="exp5")
-    parser.add_argument("--start_date", type=str, default=None)
-    parser.add_argument("--end_date", type=str, default=None)
+    parser.add_argument(
+        "--start_date",
+        type=str,
+        default=None,
+        help="BENCHMARK ONLY, not for normal use. With --end_date, replaces train_hist by this range and "
+        "SKIPS test_hist and test_future. Normal runs take all periods from the experiment settings.",
+    )
+    parser.add_argument(
+        "--end_date",
+        type=str,
+        default=None,
+        help="BENCHMARK ONLY (see --start_date).",
+    )
     parser.add_argument("--output_dir", type=str, default=None)
     parser.add_argument("--test", action="store_true", help="Test mode: process 1 day per period")
     args = parser.parse_args()
@@ -317,6 +328,11 @@ if __name__=="__main__":
     # Apply CLI Overrides for 31-Day Certification Benchmarking
     if args.start_date and args.end_date:
         print(f"--- Applying Benchmark Date Overrides: {args.start_date} to {args.end_date} ---", flush=True)
+        print(
+            "WARNING: benchmark override active: train_hist replaced by this range, test_hist and "
+            "test_future are SKIPPED. Do not use for normal runs.",
+            flush=True,
+        )
         dates_bc_train_hist = pd.date_range(
             start=args.start_date,
             end=args.end_date,
