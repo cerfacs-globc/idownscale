@@ -10,6 +10,7 @@ themselves, using time-mean maps over a sparse subset of the samples.
 from __future__ import annotations
 
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -91,7 +92,10 @@ def check_sample_alignment(
             stride = max(1, math.ceil(max(y.shape[-2:]) / max_side))
         xs.append(np.asarray(x[x_channel], dtype="float32")[::stride, ::stride])
         ys.append(np.asarray(y[0], dtype="float32")[::stride, ::stride])
-    with np.errstate(all="ignore"):
+    # Cells that are NaN in every sample (masked outside the footprint) give NaN here by design.
+    # np.nanmean reports them with a Python warning, which np.errstate does not cover.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Mean of empty slice", category=RuntimeWarning)
         x_mean = np.nanmean(np.stack(xs), axis=0)
         y_mean = np.nanmean(np.stack(ys), axis=0)
 
