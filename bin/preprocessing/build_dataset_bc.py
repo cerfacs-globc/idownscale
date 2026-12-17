@@ -238,6 +238,7 @@ if __name__=="__main__":
                         ds_target=target_grid,
                         method=target_regrid_method,
                         input_projection=input_projection,
+                        reuse_weights=True,
                     )
                 simu_values = require_expected_array_time_length(
                     ds_simu[var].values,
@@ -264,6 +265,7 @@ if __name__=="__main__":
                             ds_era5,
                             ds_target=target_grid,
                             method=target_regrid_method,
+                            reuse_weights=True,
                         )
                         era5_values = require_expected_array_time_length(
                             ds_target_regrid[var].values,
